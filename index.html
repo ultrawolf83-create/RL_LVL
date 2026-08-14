@@ -1,9 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RL_LVL</title>
-<p id="probe">scaffold probe</p>
-<script>
-  var okStorage = false;
-  try { localStorage.setItem('__probe__', '1'); okStorage = localStorage.getItem('__probe__') === '1'; localStorage.removeItem('__probe__'); }
-  catch (e) { okStorage = false; }
-  document.getElementById('probe').textContent = 'PROBE localStorage=' + okStorage + ' origin=' + location.protocol;
-</script>
+<link rel="stylesheet" href="css/system.css">
+</head>
+<body>
+<div id="app">
+  <nav id="rail"></nav>
+  <main id="screen"></main>
+</div>
+<div id="overlay" hidden></div>
+<div id="toasts"></div>
+<script src="js/engine.js"></script>
+<script src="js/perks.js"></script>
+<script src="js/calendar.js"></script>
+<script src="js/quests.js"></script>
+<script src="js/awards.js"></script>
+<script src="js/state.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

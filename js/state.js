@@ -1,0 +1,168 @@
+var Store = (function () {
+  'use strict';
+
+  var KEY = 'rl_lvl_save';
+  var CORRUPT_KEY = 'rl_lvl_save_corrupt';
+  var VERSION = 1;
+
+  var available = (function () {
+    try {
+      localStorage.setItem('__rl_probe__', '1');
+      var ok = localStorage.getItem('__rl_probe__') === '1';
+      localStorage.removeItem('__rl_probe__');
+      return ok;
+    } catch (e) { return false; }
+  })();
+
+  function cat(id, name, icon, activities) {
+    return { id: id, name: name, icon: icon, level: 1, exp: 0, activities: activities };
+  }
+
+  function act(id, name, mode, rate, unit) {
+    return { id: id, name: name, mode: mode, rate: rate, unit: unit };
+  }
+
+  function defaults() {
+    return {
+      version: VERSION,
+      player: {
+        name: 'Hunter',
+        gold: 0,
+        equippedTitle: null,
+        streak: 0,
+        bestStreak: 0,
+        lastActiveDate: null,
+        restDays:    { periodKey: '', remaining: 3 },
+        rerolls:     { periodKey: '', free: 1, purchased: 0 },
+        streakSaves: { periodKey: '', remaining: 0 }
+      },
+      categories: [
+        cat('physical', 'Physical', 'PHY', [
+          act('lifting',  'Lifting',        'time',  1.0, 'min'),
+          act('cardio',   'Cardio',         'time',  0.9, 'min'),
+          act('sports',   'Sports / play',  'time',  0.8, 'min'),
+          act('mobility', 'Mobility',       'time',  0.7, 'min')
+        ]),
+        cat('academic', 'Academic', 'ACA', [
+          act('study',    'Studying',            'time', 1.0, 'min'),
+          act('problems', 'Problem sets',        'time', 1.2, 'min'),
+          act('lecture',  'Lecture / class',     'time', 0.6, 'min'),
+          act('review',   'Review / flashcards', 'time', 0.9, 'min')
+        ]),
+        cat('mind', 'Mind', 'MND', [
+          act('meditate', 'Meditation',        'time',  1.2, 'min'),
+          act('journal',  'Journaling',        'time',  1.0, 'min'),
+          act('focus',    'Deep focus block',  'time',  1.0, 'min'),
+          act('sleep',    'Slept on schedule', 'count', 40,  'nights')
+        ]),
+        cat('personal', 'Personal', 'PSN', [
+          act('reading',  'Reading',                'time',  0.9, 'min'),
+          act('booknotes','Book notes',             'time',  1.1, 'min'),
+          act('pvp',      'Minecraft PvP practice', 'time',  0.7, 'min'),
+          act('pvpwin',   'PvP match won',          'count', 15,  'wins')
+        ])
+      ],
+      calendar: { unableRanges: [], restDaysUsed: [] },
+      daily: { date: null, quests: [], penaltyQuest: null },
+      weekly: { weekKey: null, quests: [] },
+      gate: null,
+      mainQuests: [],
+      log: [],
+      shop: {
+        items: [
+          { id: 'shop_reroll', name: 'Quest re-roll token', cost: 150, note: 'Swap one daily quest', builtin: true },
+          { id: 'shop_game',   name: 'Game night',          cost: 500, note: 'An evening off, guilt-free' }
+        ],
+        purchases: []
+      },
+      unlocked: [],
+      settings: { sound: true, systemVoice: true },
+      stats: { totalExp: 0, sessionsLogged: 0, bossesCleared: 0, gatesCleared: 0, daysPerfect: 0, longestFocusMin: 0 },
+      timer: null
+    };
+  }
+
+  function validate(obj) {
+    if (!obj || typeof obj !== 'object') return { ok: false, error: 'Save is not an object.' };
+    if (obj.version !== VERSION) return { ok: false, error: 'Unsupported save version: ' + obj.version + '.' };
+    if (!Array.isArray(obj.categories) || !obj.categories.length) return { ok: false, error: 'Save has no categories.' };
+    if (!obj.player || typeof obj.player !== 'object') return { ok: false, error: 'Save has no player block.' };
+    for (var i = 0; i < obj.categories.length; i++) {
+      var c = obj.categories[i];
+      if (typeof c.id !== 'string' || typeof c.level !== 'number' || typeof c.exp !== 'number') {
+        return { ok: false, error: 'Category ' + i + ' is malformed.' };
+      }
+    }
+    return { ok: true };
+  }
+
+  // Fill in any keys added since the save was written, without clobbering data.
+  function hydrate(saved) {
+    var base = defaults();
+    for (var k in base) {
+      if (!Object.prototype.hasOwnProperty.call(base, k)) continue;
+      if (saved[k] === undefined || saved[k] === null && k !== 'gate' && k !== 'timer') {
+        saved[k] = base[k];
+      }
+    }
+    for (var pk in base.player) {
+      if (saved.player[pk] === undefined) saved.player[pk] = base.player[pk];
+    }
+    for (var sk in base.stats) {
+      if (saved.stats[sk] === undefined) saved.stats[sk] = base.stats[sk];
+    }
+    for (var gk in base.settings) {
+      if (saved.settings[gk] === undefined) saved.settings[gk] = base.settings[gk];
+    }
+    return saved;
+  }
+
+  function load() {
+    if (!available) {
+      return { state: defaults(), warning: 'Browser storage is unavailable, so progress will be lost when this tab closes. Export your save from Records before you leave.' };
+    }
+    var raw = null;
+    try { raw = localStorage.getItem(KEY); } catch (e) { raw = null; }
+    if (!raw) return { state: defaults(), warning: null };
+    var parsed;
+    try { parsed = JSON.parse(raw); }
+    catch (e) {
+      try { localStorage.setItem(CORRUPT_KEY, raw); } catch (e2) {}
+      return { state: defaults(), warning: 'Your save could not be read and a fresh one was started. The damaged copy is preserved under rl_lvl_save_corrupt.' };
+    }
+    var v = validate(parsed);
+    if (!v.ok) {
+      try { localStorage.setItem(CORRUPT_KEY, raw); } catch (e3) {}
+      return { state: defaults(), warning: v.error + ' A fresh save was started; the old copy is preserved under rl_lvl_save_corrupt.' };
+    }
+    return { state: hydrate(parsed), warning: null };
+  }
+
+  function save(state) {
+    if (!available) return false;
+    try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
+    catch (e) { return false; }
+  }
+
+  function exportJSON(state) { return JSON.stringify(state, null, 2); }
+
+  function importJSON(text) {
+    var parsed;
+    try { parsed = JSON.parse(text); }
+    catch (e) { return { ok: false, error: 'That file is not valid JSON.' }; }
+    var v = validate(parsed);
+    if (!v.ok) return { ok: false, error: v.error };
+    return { ok: true, state: hydrate(parsed) };
+  }
+
+  function reset() {
+    if (available) { try { localStorage.removeItem(KEY); } catch (e) {} }
+    return defaults();
+  }
+
+  return {
+    KEY: KEY, VERSION: VERSION, available: available,
+    defaults: defaults, validate: validate, load: load, save: save,
+    exportJSON: exportJSON, importJSON: importJSON, reset: reset
+  };
+})();

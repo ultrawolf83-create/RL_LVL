@@ -1,0 +1,62 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>RL_LVL tests</title>
+<style>
+  body { background:#040d1a; color:#cfe8ff; font:13px ui-monospace,Consolas,monospace; padding:20px; }
+  h1 { font-size:15px; letter-spacing:2px; color:#7fc4ff; }
+  #summary { padding:8px 12px; border:1px solid #1d4c80; margin:12px 0; font-size:14px; }
+  .ok { color:#5dcaa5; } .bad { color:#e24b4a; }
+  table { border-collapse:collapse; width:100%; }
+  td { padding:3px 8px; border-bottom:1px solid #0d2340; vertical-align:top; }
+  td:first-child { width:60px; }
+</style>
+<h1>[ SYSTEM DIAGNOSTICS ]</h1>
+<div id="summary">running&hellip;</div>
+<table id="results"></table>
+
+<script src="js/engine.js"></script>
+<script src="js/perks.js"></script>
+<script src="js/calendar.js"></script>
+<script src="js/quests.js"></script>
+<script src="js/awards.js"></script>
+<script src="js/state.js"></script>
+
+<script>
+var t = (function () {
+  var pass = 0, fail = 0, rows = [];
+  function record(good, name, detail) {
+    if (good) { pass++; rows.push(['ok', name, '']); }
+    else { fail++; rows.push(['bad', name, detail || '']); }
+  }
+  function show(v) { try { return JSON.stringify(v); } catch (e) { return String(v); } }
+  return {
+    eq: function (actual, expected, name) {
+      var good = show(actual) === show(expected);
+      record(good, name, good ? '' : 'expected ' + show(expected) + ' got ' + show(actual));
+    },
+    ok: function (cond, name) { record(!!cond, name, 'expected truthy'); },
+    throws: function (fn, name) {
+      var threw = false;
+      try { fn(); } catch (e) { threw = true; }
+      record(threw, name, 'expected a throw');
+    },
+    group: function (name) { rows.push(['grp', name, '']); },
+    finish: function () {
+      var tbl = document.getElementById('results'), html = '';
+      for (var i = 0; i < rows.length; i++) {
+        var r = rows[i];
+        if (r[0] === 'grp') { html += '<tr><td colspan="3" style="color:#7fc4ff;padding-top:12px">' + r[1] + '</td></tr>'; }
+        else { html += '<tr><td class="' + r[0] + '">' + (r[0] === 'ok' ? 'PASS' : 'FAIL') + '</td><td>' + r[1] + '</td><td class="bad">' + r[2] + '</td></tr>'; }
+      }
+      tbl.innerHTML = html;
+      var s = document.getElementById('summary');
+      s.className = fail === 0 ? 'ok' : 'bad';
+      s.textContent = 'PASS ' + pass + '  /  FAIL ' + fail;
+      window.__TEST_SUMMARY__ = { pass: pass, fail: fail };
+    }
+  };
+})();
+</script>
+
+<script src="tests/all.js"></script>
+<script>t.finish();</script>
