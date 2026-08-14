@@ -1,11 +1,14 @@
-﻿// Shared fixtures -----------------------------------------------------------
+// Shared fixtures -----------------------------------------------------------
 
-// [physical, academic, personal] â€” the three shipped categories.
+// [physical, academic, personal, mcpvp] - the four shipped attributes.
+// The fourth defaults to 0, an untouched category, so three-element fixtures
+// keep their old level totals.
 function mkState(levels) {
   return { categories: [
-    { id: 'physical', name: 'Physical', level: levels[0], exp: 0, frozen: false },
-    { id: 'academic', name: 'Academic', level: levels[1], exp: 0, frozen: false },
-    { id: 'personal', name: 'Personal', level: levels[2], exp: 0, frozen: false }
+    { id: 'physical', name: 'Physical',      level: levels[0], exp: 0, frozen: false },
+    { id: 'academic', name: 'Academic',      level: levels[1], exp: 0, frozen: false },
+    { id: 'personal', name: 'Personal',      level: levels[2], exp: 0, frozen: false },
+    { id: 'mcpvp',    name: 'Minecraft PvP', level: levels[3] || 0, exp: 0, frozen: false }
   ], customTemplates: [], disabledTemplates: [], dev: { paused: false }, dayResults: {} };
 }
 
@@ -47,7 +50,7 @@ function seq(values) { var i = 0; return function () { return values[i++ % value
 // Engine --------------------------------------------------------------------
 
 t.group('engine: curve and levels');
-t.eq(Engine.expToNext(0), 100, 'expToNext lv0 â€” a fresh category needs 100');
+t.eq(Engine.expToNext(0), 100, 'expToNext lv0 - a fresh category needs 100');
 t.eq(Engine.expToNext(1), 112, 'expToNext lv1');
 t.eq(Engine.expToNext(10), 311, 'expToNext lv10');
 t.eq(Engine.expToNext(25), 1700, 'expToNext lv25');
@@ -310,14 +313,20 @@ t.eq(Quests.moveQuest(mlist, 'nope', 1), false, 'unknown quest id is a no-op');
 
 var cs = availState();
 t.eq(Quests.moveCategory(cs, 'academic', -1), true, 'category moves up');
-t.eq(cs.categories.map(function (x) { return x.id; }), ['academic','physical','personal'], 'category order changed');
+t.eq(cs.categories.map(function (x) { return x.id; }), ['academic','physical','personal','mcpvp'], 'category order changed');
 t.eq(Quests.moveCategory(cs, 'academic', -1), false, 'first category cannot move up');
-t.eq(Quests.moveCategory(cs, 'personal', 1), false, 'last category cannot move down');
+t.eq(Quests.moveCategory(cs, 'mcpvp', 1), false, 'last category cannot move down');
 t.eq(Quests.moveCategory(cs, 'ghost', 1), false, 'unknown category is a no-op');
 
 t.group('quests: rerolls');
+// Built by hand rather than rolled: Physical has three templates, so there is
+// always a spare to swap to no matter what the RNG does.
+var physTpls = Quests.TEMPLATES.filter(function (x) { return x.categoryId === 'physical'; });
 var rr = availState();
-rr.daily = { date: '2026-08-14', quests: Quests.rollDaily(rr, '2026-08-14', seq([0.1, 0.4, 0.7, 0.2, 0.5])), penaltyQuest: null };
+rr.daily = { date: '2026-08-14', penaltyQuest: null, quests: [
+  Quests.buildQuest(physTpls[0], 1, 0, '2026-08-14', 0, false),
+  Quests.buildQuest(physTpls[1], 1, 0, '2026-08-14', 1, false)
+]};
 var firstTpl = rr.daily.quests[0].templateId;
 t.eq(Quests.rerollQuest(rr, rr.daily.quests[0].id, seq([0.6])).ok, true, 'reroll accepted');
 t.eq(rr.daily.quests[0].templateId !== firstTpl, true, 'quest replaced with a different template');
@@ -326,6 +335,13 @@ t.eq(Quests.rerollQuest(rr, rr.daily.quests[1].id, seq([0.6])).ok, false, 'no re
 rr.player.rerolls.purchased = 1;
 t.eq(Quests.rerollQuest(rr, rr.daily.quests[1].id, seq([0.6])).ok, true, 'purchased reroll used');
 t.eq(rr.player.rerolls.purchased, 0, 'purchased reroll consumed');
+
+// A standing habit has nothing to swap to, by design.
+var rrh = availState();
+rrh.daily = { date: '2026-08-14', penaltyQuest: null,
+  quests: [Quests.buildQuest(Quests.alwaysTemplates(rrh)[0], 1, 0, '2026-08-14', 0, false)] };
+t.eq(Quests.rerollQuest(rrh, rrh.daily.quests[0].id, seq([0.5])).ok, false, 'a habit cannot be re-rolled');
+t.eq(rrh.player.rerolls.free, 1, 'a refused reroll costs nothing');
 
 t.group('quests: penalties');
 var pa = penaltyState();
@@ -490,8 +506,13 @@ t.eq(rolledDaily.every(function (x) { return x.how && x.how.length > 10; }), tru
 var rolledWeekly = Quests.rollWeekly(availState(), '2026-W33', seq([0.1, 0.4, 0.7, 0.2]));
 t.eq(rolledWeekly.every(function (x) { return x.how && x.how.length > 10; }), true, 'rolled weeklies carry their explanation');
 
-t.group('quests: pvp is a 25-match daily');
-var pvpTpl = everyTpl.filter(function (x) { return x.id === 'x-pvp'; })[0];
+t.group('quests: minecraft pvp attribute');
+var pvpTpls = everyTpl.filter(function (x) { return x.categoryId === 'mcpvp'; });
+t.eq(pvpTpls.map(function (x) { return x.id; }).sort(), ['v-matches','v-review','v-train','v-wins'], 'pvp has its own template set');
+t.eq(everyTpl.some(function (x) { return x.categoryId === 'personal' && /pvp/i.test(x.text); }), false,
+     'no pvp quest is left under Personal');
+var pvpTpl = everyTpl.filter(function (x) { return x.id === 'v-matches'; })[0];
+t.eq(pvpTpl.categoryId, 'mcpvp', 'the matches quest belongs to Minecraft PvP');
 t.eq(pvpTpl.baseTarget, 25, 'pvp daily asks for 25 matches');
 t.eq(pvpTpl.weeklyTarget, 100, 'pvp weekly is capped at 100, not 5x25');
 var pvpDaily = Quests.buildQuest(pvpTpl, 0, 0, '2026-08-14', 0, false);
@@ -613,9 +634,9 @@ t.eq(dailyPool.indexOf('ct_wk') === -1, true, 'weekly-only custom template kept 
 t.eq(weeklyPool.indexOf('ct_wk') !== -1, true, 'custom weekly template in the weekly pool');
 t.eq(weeklyPool.indexOf('ct_pull') === -1, true, 'daily-only custom template kept out of the weekly pool');
 
-ct.disabledTemplates = ['x-pvp', 'ct_pull'];
+ct.disabledTemplates = ['v-matches', 'ct_pull'];
 var afterDisable = Quests.allTemplates(ct, 'daily').map(function (x) { return x.id; });
-t.eq(afterDisable.indexOf('x-pvp') === -1, true, 'disabled built-in dropped');
+t.eq(afterDisable.indexOf('v-matches') === -1, true, 'disabled built-in dropped');
 t.eq(afterDisable.indexOf('ct_pull') === -1, true, 'disabled custom dropped');
 t.eq(afterDisable.length, Quests.TEMPLATES.length - 1, 'everything else survives');
 
@@ -714,10 +735,12 @@ t.eq(Awards.byId('monarch').isTitle, true, 'monarch is equippable');
 
 t.group('store');
 var d = Store.defaults();
-t.eq(d.version, 4, 'defaults carry the schema version');
+t.eq(d.version, 5, 'defaults carry the schema version');
 t.eq(d.categories[0].subs, [], 'categories start with no sections');
-t.eq(d.categories.length, 3, 'three starting categories');
-t.eq(d.categories.map(function (x) { return x.id; }), ['physical', 'academic', 'personal'], 'mind is no longer a default');
+t.eq(d.categories.length, 4, 'four starting attributes');
+t.eq(d.categories.map(function (x) { return x.id; }), ['physical', 'academic', 'personal', 'mcpvp'], 'minecraft pvp ships as its own attribute');
+t.eq(d.categories[3].activities.length, 5, 'minecraft pvp has its own activities');
+t.eq(d.categories[2].activities.some(function (x) { return /pvp/i.test(x.name); }), false, 'pvp activities left Personal');
 t.eq(d.categories[0].id, 'physical', 'physical first');
 t.eq(d.categories[0].level, 0, 'categories start at level 0');
 t.eq(d.categories.every(function (x) { return x.level === 0; }), true, 'every category starts at level 0');
@@ -738,7 +761,7 @@ var old = { version: 1, player: { name: 'Hunter' }, categories: [
   { id: 'physical', level: 12, exp: 40 }, { id: 'academic', level: 1, exp: 0 }
 ]};
 var migrated = Store.migrate(old);
-t.eq(migrated.version, 4, 'version bumped all the way to 4');
+t.eq(migrated.version, 5, 'version bumped all the way to 5');
 t.eq(migrated.categories[0].subs, [], 'v3 adds the sections array');
 t.eq(migrated.dayResults, {}, 'v3 adds the day-results map');
 t.eq(migrated.categories[0].level, 11, 'a v1 lv12 becomes v2 lv11, preserving real progress');
@@ -747,11 +770,13 @@ t.eq(migrated.categories[0].exp, 40, 'exp untouched');
 t.eq(migrated.dev.paused, false, 'dev block added');
 t.eq(migrated.customTemplates, [], 'template arrays added');
 t.eq(migrated.categories[0].frozen, false, 'existing saves are not silently frozen');
-t.eq(Store.migrate(Store.defaults()).version, 4, 'migrating a current save is a no-op');
+t.eq(Store.migrate(Store.defaults()).version, 5, 'migrating a current save is a no-op');
+t.eq(Store.migrate(Store.defaults()).categories.length, 4, 'a no-op migration does not duplicate the pvp attribute');
+t.eq(migrated.categories.some(function (x) { return x.id === 'mcpvp'; }), true, 'v5 adds the Minecraft PvP attribute');
 
 var v2 = { version: 2, player: {}, categories: [{ id: 'physical', level: 5, exp: 10, frozen: false }] };
 var v2m = Store.migrate(v2);
-t.eq(v2m.version, 4, 'v2 migrates forward');
+t.eq(v2m.version, 5, 'v2 migrates forward');
 t.eq(v2m.categories[0].level, 5, 'v2 forward does not touch levels');
 t.eq(v2m.categories[0].subs, [], 'v2 forward adds sections');
 
@@ -760,21 +785,23 @@ var untouched = { version: 3, player: {}, log: [], categories: [
   { id: 'physical', level: 3, exp: 0, frozen: false, subs: [] },
   { id: 'mind', level: 0, exp: 0, frozen: false, subs: [] }
 ]};
-t.eq(Store.migrate(untouched).categories.map(function (x) { return x.id; }), ['physical'],
+t.eq(Store.migrate(untouched).categories.some(function (x) { return x.id === 'mind'; }), false,
      'an untouched Mind is dropped on migration');
 
 var levelled = { version: 3, player: {}, log: [], categories: [
   { id: 'physical', level: 3, exp: 0, frozen: false, subs: [] },
   { id: 'mind', level: 7, exp: 40, frozen: false, subs: [] }
 ]};
-t.eq(Store.migrate(levelled).categories.length, 2, 'a levelled Mind is never deleted by a migration');
-t.eq(Store.migrate(levelled).categories[1].level, 7, 'its progress is untouched');
+var levelledOut = Store.migrate(levelled);
+var keptMind = levelledOut.categories.filter(function (x) { return x.id === 'mind'; })[0];
+t.eq(!!keptMind, true, 'a levelled Mind is never deleted by a migration');
+t.eq(keptMind.level, 7, 'its progress is untouched');
 
 var logged = { version: 3, player: {}, categories: [
   { id: 'physical', level: 3, exp: 0, frozen: false, subs: [] },
   { id: 'mind', level: 0, exp: 0, frozen: false, subs: [] }
 ], log: [{ categoryId: 'mind', exp: 30 }] };
-t.eq(Store.migrate(logged).categories.length, 2, 'a Mind with log history is kept');
+t.eq(Store.migrate(logged).categories.some(function (x) { return x.id === 'mind'; }), true, 'a Mind with log history is kept');
 
 t.group('nothing depends on a retired Mind category');
 var live = mkState([1, 1, 1]);
@@ -799,7 +826,7 @@ t.eq(Quests.allTemplates(ghost, 'daily').some(function (x) { return x.categoryId
 
 var round = Store.importJSON(Store.exportJSON(d));
 t.eq(round.ok, true, 'export/import round-trips');
-t.eq(round.state.categories.length, 3, 'round-trip preserves categories');
+t.eq(round.state.categories.length, 4, 'round-trip preserves categories');
 t.eq(Store.importJSON('not json').ok, false, 'malformed json rejected');
 t.eq(Store.importJSON('{"a":1}').ok, false, 'wrong shape rejected');
 

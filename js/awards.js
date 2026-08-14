@@ -22,6 +22,7 @@ var Awards = (function () {
     { id: 'iron-body',   name: 'Iron Body',   desc: 'Physical Lv20',              isTitle: true,  needs: 'physical', check: function (s) { return lvl(s, 'physical') >= 20; } },
     { id: 'scholar',     name: 'Scholar',     desc: 'Academic Lv20',              isTitle: true,  needs: 'academic', check: function (s) { return lvl(s, 'academic') >= 20; } },
     { id: 'bookwyrm',    name: 'Bookwyrm',    desc: 'Personal Lv20',              isTitle: true,  needs: 'personal', check: function (s) { return lvl(s, 'personal') >= 20; } },
+    { id: 'duelist',     name: 'Duelist',     desc: 'Minecraft PvP Lv20',         isTitle: true,  needs: 'mcpvp',    check: function (s) { return lvl(s, 'mcpvp') >= 20; } },
     { id: 'immaculate',  name: 'Immaculate',  desc: '30 perfect upkeep days',     isTitle: true,  check: function (s) { return (s.stats.upkeepDays || 0) >= 30; } },
     { id: 'consistent',  name: 'Consistent',  desc: '7-day streak',               isTitle: true,  check: function (s) { return s.player.streak >= 7; } },
     { id: 'relentless',  name: 'Relentless',  desc: '30-day streak',              isTitle: true,  check: function (s) { return s.player.streak >= 30; } },

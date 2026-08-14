@@ -36,9 +36,17 @@ var Quests = (function () {
     { id: 'x-notes',    categoryId: 'personal', text: 'Take notes on {t} chapter', mode: 'count', unit: 'chapters', baseTarget: 1, baseExp: 45,
       how: 'Written notes in your own words — summary, argument, or takeaways. Highlighting is not notes.',
       weeklyTarget: 4, weeklyExp: 180 },
-    { id: 'x-pvp',      categoryId: 'personal', text: 'Play {t} PvP matches', mode: 'count', unit: 'matches', baseTarget: 25, baseExp: 110,
+
+    { id: 'v-matches',  categoryId: 'mcpvp', text: 'Play {t} PvP matches', mode: 'count', unit: 'matches', baseTarget: 25, baseExp: 110,
       how: 'Matches played to completion. Wins and losses both count.',
-      weeklyTarget: 100, weeklyExp: 400 }
+      weeklyTarget: 100, weeklyExp: 400 },
+    { id: 'v-wins',     categoryId: 'mcpvp', text: 'Win {t} PvP matches', mode: 'count', unit: 'wins', baseTarget: 8, baseExp: 120,
+      how: 'Wins only. A draw, a disconnect, or an opponent who leaves does not count.',
+      weeklyTarget: 35, weeklyExp: 450 },
+    { id: 'v-train',    categoryId: 'mcpvp', text: 'Train for {t} minutes', mode: 'time', unit: 'min', baseTarget: 30, baseExp: 70,
+      how: 'Deliberate practice — combos, movement, clutching, aim. Casual play is not training.' },
+    { id: 'v-review',   categoryId: 'mcpvp', text: 'Review {t} minutes of your own gameplay', mode: 'time', unit: 'min', baseTarget: 15, baseExp: 60,
+      how: 'Watching your own recorded fights and naming what went wrong. Watching other players does not count.' }
   ];
 
   var GATE_CHANCE = 0.12;
@@ -244,6 +252,9 @@ var Quests = (function () {
     for (var i = 0; i < list.length; i++) if (list[i].id === questId) idx = i;
     if (idx === -1) return { ok: false, error: 'Quest not found.' };
     if (list[idx].done) return { ok: false, error: 'That quest is already complete.' };
+    // Standing habits are issued every day rather than drawn, so there is
+    // nothing to swap them for.
+    if (list[idx].habit) return { ok: false, error: 'Habits are issued every day and cannot be re-rolled.' };
     var p = state.player.rerolls;
     if (p.free <= 0 && p.purchased <= 0) return { ok: false, error: 'No re-rolls left. Buy one in the shop for 150 Gold.' };
     var used = [];
@@ -545,9 +556,10 @@ var Quests = (function () {
       var lost = Math.round(0.25 * quest.boss.exp * Perks.penaltyMultiplier(state));
       var cat = categoryById(state, quest.categoryId);
       var removed = cat ? Engine.deductExp(cat, lost) : 0;
-      return { exp: 0, gold: 0, lost: removed, categoryId: quest.categoryId, retryReward: 0.6 };
+      return { exp: 0, gold: 0, lost: removed, categoryId: quest.categoryId,
+               retryReward: Perks.bossRetryReward(state) };
     }
-    var factor = quest.boss.defeated ? 0.6 : 1;
+    var factor = quest.boss.defeated ? Perks.bossRetryReward(state) : 1;
     quest.status = 'completed';
     state.stats.bossesCleared = (state.stats.bossesCleared || 0) + 1;
     return {

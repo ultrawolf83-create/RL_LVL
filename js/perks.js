@@ -13,11 +13,13 @@ var Perks = (function () {
     { id: 'merchant',      name: 'Merchant',          desc: 'Gold rate 20% to 28%',              req: { type: 'category', categoryId: 'personal', level: 20 } },
     { id: 'unbreakable',   name: 'Unbreakable',       desc: '1 free streak save per month',      req: { type: 'category', categoryId: 'personal', level: 25 } },
     { id: 'second-wind',   name: 'Second Wind',       desc: '+1 daily quest slot',               req: { type: 'category', categoryId: 'personal', level: 30 } },
+    { id: 'reflexes',      name: 'Reflexes',          desc: '+5% Minecraft PvP EXP',             req: { type: 'category', categoryId: 'mcpvp',    level: 10 } },
+    { id: 'clutch',        name: 'Clutch',            desc: 'Boss re-challenge pays 75%, not 60%', req: { type: 'category', categoryId: 'mcpvp',  level: 25 } },
     { id: 'gatekeeper',    name: 'Gatekeeper',        desc: '+1 free re-roll per week',          req: { type: 'rank', rank: 'C' } },
     { id: 'sovereign',     name: 'Sovereign',         desc: 'Monthly rest days 3 to 4',          req: { type: 'rank', rank: 'A' } }
   ];
 
-  var SELF_BONUS = { physical: 'conditioning', academic: 'retention', personal: 'curiosity' };
+  var SELF_BONUS = { physical: 'conditioning', academic: 'retention', personal: 'curiosity', mcpvp: 'reflexes' };
 
   function hasCategory(state, categoryId) {
     for (var i = 0; i < state.categories.length; i++) if (state.categories[i].id === categoryId) return true;
@@ -88,6 +90,7 @@ var Perks = (function () {
     hardIntensity:      function (s) { return has(s, 'overdrive') ? 1.55 : 1.4; },
     weeklyRerolls:      function (s) { return has(s, 'gatekeeper') ? 2 : 1; },
     monthlyRestDays:    function (s) { return has(s, 'sovereign') ? 4 : 3; },
-    monthlyStreakSaves: function (s) { return has(s, 'unbreakable') ? 1 : 0; }
+    monthlyStreakSaves: function (s) { return has(s, 'unbreakable') ? 1 : 0; },
+    bossRetryReward:    function (s) { return has(s, 'clutch') ? 0.75 : 0.6; }
   };
 })();

@@ -28,7 +28,7 @@ numbers feel right.
 
 ## Categories
 
-Three ship by default: **Physical, Academic, Personal**.
+Four ship by default: **Physical, Academic, Personal, Minecraft PvP**.
 
 Add, remove, and edit categories and their activities in Records → Categories.
 Removing one deletes its level, EXP, and sections; your log history is kept.
@@ -45,12 +45,22 @@ A category can be split into the things you actually work on — Math and Scienc
 under Academic, Lifting and Running under Physical. Add them from the Status
 screen.
 
-A section keeps **its own level and EXP**. Logging 45 minutes to Math levels both
-Math and Academic, so a section is a second view of the same work rather than a
-competitor for it. Miss a section quest and both tracks pay the penalty.
+A section keeps **its own level and EXP**. Logging 45 minutes to Math credits
+both Math and Academic, so a section is a second view of the same work rather
+than a competitor for it. Miss a section quest and both tracks pay the penalty.
 
-Hunter Rank is still derived from the four top-level categories only, so adding
-sections can never inflate your rank.
+**This is a rollup, not double-dipping.** An attribute's EXP always equals the
+sum of everything logged under it — its sections plus any un-sectioned work.
+Nothing is inflated; the same effort is simply counted in two groupings, the way
+a subtotal sits inside a total.
+
+Because the level curve compounds, an attribute's *level* is not the sum of its
+section levels. Two sections at LV10 are 3,510 EXP between them, which puts the
+parent at LV14 — not LV20. That is expected: the parent measures total effort,
+a section measures focused effort.
+
+Hunter Rank is derived from top-level attributes only, so adding sections can
+never inflate your rank.
 
 Sections can be frozen individually, and a frozen parent freezes all of its
 sections. Point a custom quest template at a section to make it a section quest.
@@ -159,10 +169,16 @@ Everything is plain files you can edit.
 
 ## Tests
 
-Open **`tests.html`** in the same browser. It runs 362 assertions against the
+Open **`tests.html`** in the same browser. It runs 371 assertions against the
 logic modules and prints `PASS n / FAIL n`. Run it after any edit to the files
 above — it will catch a mistuned curve or a broken penalty rule immediately.
 
 If an edit throws part-way through, the summary says **SUITE ABORTED** and turns
 red rather than cheerfully reporting zero failures on a half-finished run. Check
 the browser console for the exception.
+
+If you are editing and re-testing repeatedly, browsers will happily serve you a
+cached copy of a file you just changed. `devserver.py` exists for that reason —
+it is `python -m http.server` with caching switched off. Run it with
+`python devserver.py 8777` and open `http://localhost:8777/tests.html`. You do
+not need it to use the app.

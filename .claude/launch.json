@@ -4,7 +4,7 @@
     {
       "name": "rl-lvl",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8777"],
+      "runtimeArgs": ["devserver.py", "8777"],
       "port": 8777
     }
   ]

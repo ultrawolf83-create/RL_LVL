@@ -3,7 +3,7 @@ var Store = (function () {
 
   var KEY = 'rl_lvl_save';
   var CORRUPT_KEY = 'rl_lvl_save_corrupt';
-  var VERSION = 4;
+  var VERSION = 5;
 
   var available = (function () {
     try {
@@ -52,11 +52,16 @@ var Store = (function () {
           act('review',   'Review / flashcards', 'time', 0.9, 'min')
         ], true),
         cat('personal', 'Personal', 'PSN', [
-          act('reading',  'Reading',                'time',  0.9, 'min'),
-          act('booknotes','Book notes',             'time',  1.1, 'min'),
-          act('pvp',      'Minecraft PvP practice', 'time',  0.7, 'min'),
-          act('pvpwin',   'PvP match won',          'count', 15,  'wins'),
-          act('upkeep',   'Upkeep / chores',        'time',  0.6, 'min')
+          act('reading',  'Reading',         'time', 0.9, 'min'),
+          act('booknotes','Book notes',      'time', 1.1, 'min'),
+          act('upkeep',   'Upkeep / chores', 'time', 0.6, 'min')
+        ]),
+        cat('mcpvp', 'Minecraft PvP', 'PVP', [
+          act('pvp-match',  'Ranked match played', 'count', 12,  'matches'),
+          act('pvp-win',    'Match won',           'count', 25,  'wins'),
+          act('pvp-train',  'Practice / training', 'time',  0.9, 'min'),
+          act('pvp-aim',    'Aim training',        'time',  1.0, 'min'),
+          act('pvp-review', 'VOD review',          'time',  0.9, 'min')
         ])
       ],
       calendar: { unableRanges: [], restDaysUsed: [] },
@@ -127,6 +132,28 @@ var Store = (function () {
       if (obj.stats.upkeepDays === undefined) obj.stats.upkeepDays = 0;
       if (obj.daily) { obj.daily.date = null; obj.daily.quests = []; }
       obj.version = 4;
+    }
+    if (obj.version === 4) {
+      // Minecraft PvP graduated from a pair of Personal activities into its
+      // own attribute. Existing log entries keep their denormalized activity
+      // name, so history still reads correctly and banked EXP stays put.
+      var has = false, m;
+      for (m = 0; m < (obj.categories || []).length; m++) if (obj.categories[m].id === 'mcpvp') has = true;
+      if (!has) {
+        var fresh = defaults();
+        for (m = 0; m < fresh.categories.length; m++) {
+          if (fresh.categories[m].id === 'mcpvp') obj.categories.push(fresh.categories[m]);
+        }
+      }
+      for (m = 0; m < (obj.categories || []).length; m++) {
+        if (obj.categories[m].id !== 'personal') continue;
+        obj.categories[m].activities = (obj.categories[m].activities || []).filter(function (a) {
+          return a.id !== 'pvp' && a.id !== 'pvpwin';
+        });
+      }
+      if (obj.daily) { obj.daily.date = null; obj.daily.quests = []; }
+      if (obj.weekly) { obj.weekly.weekKey = null; obj.weekly.quests = []; }
+      obj.version = 5;
     }
     return obj;
   }
