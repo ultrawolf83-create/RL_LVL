@@ -12,7 +12,7 @@ var Perks = (function () {
     { id: 'curiosity',     name: 'Curiosity',         desc: '+5% Personal EXP',                  req: { type: 'category', categoryId: 'personal', level: 10 } },
     { id: 'merchant',      name: 'Merchant',          desc: 'Gold rate 20% to 28%',              req: { type: 'category', categoryId: 'personal', level: 20 } },
     { id: 'unbreakable',   name: 'Unbreakable',       desc: '1 free streak save per month',      req: { type: 'category', categoryId: 'personal', level: 25 } },
-    { id: 'focused-mind',  name: 'Focused Mind',      desc: '+1 daily quest slot',               req: { type: 'category', categoryId: 'personal', level: 30 } },
+    { id: 'second-wind',   name: 'Second Wind',       desc: '+1 daily quest slot',               req: { type: 'category', categoryId: 'personal', level: 30 } },
     { id: 'gatekeeper',    name: 'Gatekeeper',        desc: '+1 free re-roll per week',          req: { type: 'rank', rank: 'C' } },
     { id: 'sovereign',     name: 'Sovereign',         desc: 'Monthly rest days 3 to 4',          req: { type: 'rank', rank: 'A' } }
   ];
@@ -84,7 +84,7 @@ var Perks = (function () {
     penaltyMultiplier:  function (s) { return has(s, 'iron-will') ? 0.75 : 1; },
     goldRate:           function (s) { return has(s, 'merchant') ? 0.28 : 0.20; },
     streakCap:          function (s) { return has(s, 'discipline') ? 0.65 : 0.50; },
-    dailyQuestCount:    function (s) { return has(s, 'focused-mind') ? 6 : 5; },
+    dailyQuestCount:    function (s) { return has(s, 'second-wind') ? 6 : 5; },
     hardIntensity:      function (s) { return has(s, 'overdrive') ? 1.55 : 1.4; },
     weeklyRerolls:      function (s) { return has(s, 'gatekeeper') ? 2 : 1; },
     monthlyRestDays:    function (s) { return has(s, 'sovereign') ? 4 : 3; },

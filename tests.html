@@ -49,10 +49,14 @@ var t = (function () {
         else { html += '<tr><td class="' + r[0] + '">' + (r[0] === 'ok' ? 'PASS' : 'FAIL') + '</td><td>' + r[1] + '</td><td class="bad">' + r[2] + '</td></tr>'; }
       }
       tbl.innerHTML = html;
+      // An exception part-way through the suite would otherwise leave a
+      // truncated run reporting a cheerful "0 failures".
+      var complete = window.__TESTS_COMPLETED__ === true;
       var s = document.getElementById('summary');
-      s.className = fail === 0 ? 'ok' : 'bad';
-      s.textContent = 'PASS ' + pass + '  /  FAIL ' + fail;
-      window.__TEST_SUMMARY__ = { pass: pass, fail: fail };
+      s.className = (fail === 0 && complete) ? 'ok' : 'bad';
+      s.textContent = 'PASS ' + pass + '  /  FAIL ' + fail +
+        (complete ? '' : '  /  SUITE ABORTED — an exception stopped the run, see the console');
+      window.__TEST_SUMMARY__ = { pass: pass, fail: fail, complete: complete };
     }
   };
 })();

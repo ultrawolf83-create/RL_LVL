@@ -19,13 +19,6 @@ var Quests = (function () {
     { id: 'a-review',   categoryId: 'academic', text: 'Review notes for {t} minutes', mode: 'time', unit: 'min', baseTarget: 20, baseExp: 40,
       how: 'Re-reading notes, running flashcards, or summarising a lecture you already sat through.' },
 
-    { id: 'm-meditate', categoryId: 'mind', text: 'Meditate for {t} minutes', mode: 'time', unit: 'min', baseTarget: 10, baseExp: 40,
-      how: 'Sitting, breathing, or a guided session. Unbroken time only.' },
-    { id: 'm-journal',  categoryId: 'mind', text: 'Write {t} journal entry', mode: 'count', unit: 'entries', baseTarget: 1, baseExp: 35,
-      how: 'One written entry of any length. A few honest sentences is enough.', weeklyTarget: 5, weeklyExp: 140 },
-    { id: 'm-focus',    categoryId: 'mind', text: 'Deep focus block of {t} minutes', mode: 'time', unit: 'min', baseTarget: 25, baseExp: 55,
-      how: 'One unbroken block on a single task. Picking up your phone ends the block.' },
-
     // Upkeep. `always` means these are issued every single day rather than
     // entering the random draw — a habit you only sometimes get asked about
     // is not a habit. They are cheap on purpose.
@@ -34,9 +27,6 @@ var Quests = (function () {
       always: true, pools: ['daily'] },
     { id: 'x-shower',   categoryId: 'personal', text: 'Shower', mode: 'count', unit: 'times', baseTarget: 1, baseExp: 15,
       how: 'Once, properly. Counts whenever you take it.',
-      always: true, pools: ['daily'] },
-    { id: 'x-bed',      categoryId: 'personal', text: 'Make your bed', mode: 'count', unit: 'times', baseTarget: 1, baseExp: 12,
-      how: 'Within an hour of getting up. Duvet straight, pillows on.',
       always: true, pools: ['daily'] },
     { id: 'x-tidy',     categoryId: 'personal', text: 'Tidy your space for {t} minutes', mode: 'time', unit: 'min', baseTarget: 10, baseExp: 25,
       how: 'Desk, floor, dishes. Putting things where they live, not deep cleaning.' },

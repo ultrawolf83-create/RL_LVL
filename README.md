@@ -28,9 +28,7 @@ numbers feel right.
 
 ## Categories
 
-Three ship by default: **Physical, Academic, Personal**. Mind was retired — its
-two useful perks were global rather than Mind-specific, so Discipline moved to
-Physical Lv25 and Unbreakable to Personal Lv25 and neither was lost.
+Three ship by default: **Physical, Academic, Personal**.
 
 Add, remove, and edit categories and their activities in Records → Categories.
 Removing one deletes its level, EXP, and sections; your log history is kept.
@@ -103,11 +101,11 @@ Order them however you like:
   biggest reward first, or smallest first. Manual arrows hide while an automatic
   sort is active; switch back to *My order* to hand-arrange again.
 
-**Upkeep habits** — brushing your teeth, showering, and making your bed are
-issued **every single day** rather than entering the random draw. A habit you
-only sometimes get asked about is not a habit. They are cheap (12–20 EXP) and
-cannot be re-rolled, and they sit outside the five drawn quests so they never
-crowd them out. Clear all three every day to work toward the Immaculate title.
+**Upkeep habits** — brushing your teeth and showering are issued **every single
+day** rather than entering the random draw. A habit you only sometimes get asked
+about is not a habit. They are cheap (15–20 EXP) and cannot be re-rolled, and
+they sit outside the five drawn quests so they never crowd them out. Clear both
+every day to work toward the Immaculate title.
 
 **Write your own quests** in Records → Quest templates. Set the text, category,
 target, unit, reward, and whether it appears in the daily pool, the weekly pool,
@@ -161,6 +159,10 @@ Everything is plain files you can edit.
 
 ## Tests
 
-Open **`tests.html`** in the same browser. It runs 358 assertions against the
+Open **`tests.html`** in the same browser. It runs 362 assertions against the
 logic modules and prints `PASS n / FAIL n`. Run it after any edit to the files
 above — it will catch a mistuned curve or a broken penalty rule immediately.
+
+If an edit throws part-way through, the summary says **SUITE ABORTED** and turns
+red rather than cheerfully reporting zero failures on a half-finished run. Check
+the browser console for the exception.

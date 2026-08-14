@@ -567,13 +567,17 @@ var Screens = (function () {
       'rather than sitting locked forever. Hunter Rank is the sum of category levels, so fewer categories ' +
       'means a slower climb.</p>' +
       '<div class="row">' +
-        '<label class="field"><span>New category</span><input id="ct-name" placeholder="Mind"></label>' +
+        '<label class="field"><span>New category</span><input id="ct-name" placeholder="Craft"></label>' +
         '<div class="actions"><button class="btn btn-primary" data-action="cat-add">Add category</button></div>' +
       '</div>' + cats);
 
     // Template editor
     var disabled = state.disabledTemplates || [];
-    var customs = state.customTemplates || [], builtins = Quests.TEMPLATES, rows = '';
+    // Only list templates whose category still exists, so removing a category
+    // never leaves dead rows behind.
+    var customs = (state.customTemplates || []).filter(function (t) { return !!Quests.categoryById(state, t.categoryId); });
+    var builtins = Quests.TEMPLATES.filter(function (t) { return !!Quests.categoryById(state, t.categoryId); });
+    var rows = '';
     function tplRow(tpl, isCustom) {
       var off = disabled.indexOf(tpl.id) !== -1;
       var pools = isCustom ? (tpl.pools || ['daily', 'weekly']) : ['daily', 'weekly'];
