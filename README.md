@@ -1,0 +1,76 @@
+# RL_LVL — Real Life Leveling
+
+A Solo Leveling style progression tracker for real life. Four categories earn EXP
+from what you actually do, daily quests are rolled for you and penalize failure,
+and long main quests end in boss fights.
+
+## Opening it
+
+Double-click **`index.html`**. It opens in your browser. No install, no server,
+no internet connection.
+
+To get a shortcut: right-click `index.html` → Send to → Desktop (create shortcut).
+
+**If your progress does not survive closing the browser**, some setups restrict
+storage for pages opened directly from disk. In that case use
+**`Start RL_LVL.bat`** instead — it serves the folder locally and opens the same
+app. Leave the black console window open while you use it.
+
+Keep the whole folder together when you move it. `index.html` needs `css/` and
+`js/` beside it.
+
+## How it works
+
+**EXP** comes from two places: logging what you did, and clearing quests.
+Logged EXP is `rate × amount × intensity × perks × streak bonus`. Gold is 20% of
+EXP earned (28% with the Merchant perk).
+
+**Daily quests** roll fresh each day — one per category plus a wildcard, with
+targets that scale as you level. Leaving one unfinished costs 25% of its reward,
+breaks your streak, and issues a penalty quest that suspends Gold income until
+cleared. You never de-level.
+
+**Unable days vs rest days.** Unable days are planned — declare a date range in
+Records before you travel, unlimited and free. Rest days are unplanned — three a
+month, usable on today or yesterday. Spending one on yesterday refunds the EXP
+and restores your streak. Both freeze the streak rather than resetting it.
+
+Unable days must be declared *before* the day starts. That is deliberate: if you
+could mark a day unable after the fact, the penalties would mean nothing.
+
+**Main quests** are yours to write, on the Journey screen. Give one milestones
+with their own EXP, an optional deadline, and optionally a boss fight to finish
+it. Losing a boss costs 25% of its EXP; winning after a loss pays 60% of the boss
+reward, but the quest completion payout is always full.
+
+**Gates** open at random, about one day in eight. Three linked tasks, 24 hours,
+a large payout. Ignoring one costs nothing.
+
+**Perks** unlock automatically at Lv10/20/30 in each category and at Ranks C and
+A. They are derived from your levels, so they can never fall out of sync.
+
+## Back up your save
+
+Progress lives in your browser's local storage, which can be cleared by a browser
+reset or a privacy cleanup. Go to **Records → Export save** now and then and keep
+a copy. Import pastes it back.
+
+## Tuning it
+
+Everything is plain files you can edit.
+
+| Want to change | File |
+|---|---|
+| How fast levels get harder | `js/engine.js` — `BASE` and `GROWTH` |
+| Perk effects and thresholds | `js/perks.js` — `DEFS` |
+| Quest wording, targets, rewards | `js/quests.js` — `TEMPLATES` |
+| Penalty severity, gate odds | `js/quests.js` — `resolveDay`, `GATE_CHANCE` |
+| Categories, activities, EXP rates | `js/state.js` — `defaults()` (or edit in-app) |
+| Achievements | `js/awards.js` — `DEFS` |
+| Colors and layout | `css/system.css` |
+
+## Tests
+
+Open **`tests.html`** in the same browser. It runs 219 assertions against the
+logic modules and prints `PASS n / FAIL n`. Run it after any edit to the files
+above — it will catch a mistuned curve or a broken penalty rule immediately.

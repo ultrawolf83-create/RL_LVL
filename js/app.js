@@ -1,4 +1,558 @@
 var App = (function () {
   'use strict';
-  return {};
+
+  var state = null;
+  var screen = 'status';
+  var ctx = { warning: null, logCat: null };
+  var levelQueue = [];
+  var tickHandle = null;
+
+  // Sound --------------------------------------------------------------------
+
+  var audio = null;
+  function tone(freqs, duration) {
+    if (!state || !state.settings.sound) return;
+    try {
+      if (!audio) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        audio = new AC();
+      }
+      for (var i = 0; i < freqs.length; i++) {
+        var osc = audio.createOscillator(), gain = audio.createGain();
+        var start = audio.currentTime + i * (duration * 0.55);
+        osc.type = 'triangle';
+        osc.frequency.value = freqs[i];
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(0.12, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+        osc.connect(gain); gain.connect(audio.destination);
+        osc.start(start); osc.stop(start + duration + 0.02);
+      }
+    } catch (e) { /* audio is optional */ }
+  }
+  var sfx = {
+    levelUp: function () { tone([523.25, 783.99], 0.34); },
+    complete: function () { tone([659.25], 0.13); },
+    penalty:  function () { tone([220, 146.83], 0.32); }
+  };
+
+  // Voice --------------------------------------------------------------------
+
+  function say(systemText, plainText, kind) {
+    UI.toast(state.settings.systemVoice ? systemText : (plainText || systemText), kind);
+  }
+
+  // Helpers ------------------------------------------------------------------
+
+  function save() { Store.save(state); }
+
+  function paint() { UI.render(state, screen, ctx); }
+
+  function categoryById(id) { return Quests.categoryById(state, id); }
+
+  function activityById(categoryId, activityId) {
+    var cat = categoryById(categoryId);
+    if (!cat) return null;
+    for (var i = 0; i < cat.activities.length; i++) if (cat.activities[i].id === activityId) return cat.activities[i];
+    return null;
+  }
+
+  function flushLevelUps() {
+    if (!levelQueue.length) { paint(); return; }
+    var next = levelQueue.shift();
+    sfx.levelUp();
+    UI.levelUpOverlay(next.name, next.level, flushLevelUps);
+  }
+
+  function grantExp(categoryId, amount) {
+    var cat = categoryById(categoryId);
+    if (!cat || amount <= 0) return;
+    var res = Engine.awardExp(cat, amount);
+    state.stats.totalExp += res.gained;
+    for (var i = 0; i < res.levelsGained.length; i++) {
+      levelQueue.push({ name: cat.name, level: res.levelsGained[i] });
+    }
+  }
+
+  function goldFor(exp) {
+    if (state.daily.penaltyQuest && !state.daily.penaltyQuest.done) return 0;
+    return Math.round(exp * Perks.goldRate(state));
+  }
+
+  function afterChange() {
+    var fresh = Awards.evaluate(state);
+    for (var i = 0; i < fresh.length; i++) {
+      var def = Awards.byId(fresh[i]);
+      say('Title acquired: ' + def.name + '.', 'Achievement unlocked: ' + def.name, 'good');
+    }
+    save();
+    flushLevelUps();
+  }
+
+  // Rollover -----------------------------------------------------------------
+
+  function rollover(today) {
+    var last = state.player.lastActiveDate;
+
+    if (last && Cal.compare(today, last) < 0) {
+      // Clock moved backwards. Don't punish; just resync.
+      state.player.lastActiveDate = today;
+      return;
+    }
+
+    if (last && last !== today && state.daily.quests.length) {
+      var res = Quests.resolveDay(state, last);
+      if (res.skipped) {
+        say('Absence recorded. No penalty applied.', 'Rest or unable day — no penalty.', 'info');
+      } else if (res.perfect) {
+        say('All quests cleared. Streak is now ' + state.player.streak + '.', 'Perfect day. Streak ' + state.player.streak + '.', 'good');
+      } else if (res.failed.length) {
+        var lost = 0;
+        for (var i = 0; i < res.losses.length; i++) lost += res.losses[i].amount;
+        sfx.penalty();
+        say('Penalty applied. ' + lost + ' EXP lost. Gold income suspended.',
+            'Missed ' + res.failed.length + ' quests. Lost ' + lost + ' EXP.', 'bad');
+        if (res.streakSaved) say('Streak save consumed. Streak preserved.', 'Streak saved.', 'good');
+      }
+    }
+
+    if (state.daily.date !== today) {
+      state.daily.date = today;
+      state.daily.quests = Quests.rollDaily(state, today);
+      if (Cal.dayType(state, today) === 'normal') {
+        say('You have received ' + state.daily.quests.length + ' daily quests.', state.daily.quests.length + ' new daily quests.', 'info');
+      }
+    }
+
+    var wk = Cal.weekKey(today);
+    if (state.weekly.weekKey !== wk) {
+      if (state.weekly.weekKey && state.weekly.quests.length) {
+        var wres = Quests.resolveWeek(state, state.weekly.quests);
+        if (wres.losses.length) {
+          var wlost = 0;
+          for (var w = 0; w < wres.losses.length; w++) wlost += wres.losses[w].amount;
+          say('Weekly quests expired. ' + wlost + ' EXP lost.', 'Weekly quests missed. Lost ' + wlost + ' EXP.', 'bad');
+        }
+      }
+      state.weekly.weekKey = wk;
+      state.weekly.quests = Quests.rollWeekly(state, wk);
+    }
+
+    if (state.gate && Quests.gateExpired(state.gate, Date.now())) {
+      state.gate = null;
+      say('The gate has closed.', 'Gate expired.', 'info');
+    }
+    if (!state.gate && last !== today) {
+      var gate = Quests.maybeOpenGate(state, today, Date.now());
+      if (gate) {
+        state.gate = gate;
+        say('A gate has opened. ' + gate.name + ', rank ' + gate.rank + '.', 'A gate opened: ' + gate.name, 'info');
+      }
+    }
+
+    state.player.lastActiveDate = today;
+  }
+
+  // Logging ------------------------------------------------------------------
+
+  function logActivity(f) {
+    var act = activityById(f.categoryId, f.activityId);
+    if (!act) { UI.toast('Pick an activity first.', 'bad'); return; }
+    if (!(f.amount > 0)) { UI.toast('Enter an amount greater than zero.', 'bad'); return; }
+
+    var today = Cal.todayKey();
+    var forDate = f.forDate || today;
+    var backdated = forDate !== today;
+
+    var exp = Engine.computeExp({
+      baseRate: act.rate,
+      amount: f.amount,
+      intensity: f.intensity,
+      perkBonus: Perks.expBonusFor(state, f.categoryId),
+      streak: backdated ? 0 : state.player.streak,
+      streakCap: Perks.streakCap(state),
+      hardMultiplier: Perks.hardIntensity(state)
+    });
+    var gold = goldFor(exp);
+
+    grantExp(f.categoryId, exp);
+    state.player.gold += gold;
+    state.stats.sessionsLogged += 1;
+
+    state.log.push({
+      id: 'lg_' + Date.now() + '_' + state.log.length,
+      ts: Date.now(), forDate: forDate,
+      categoryId: f.categoryId, activityId: act.id, activityName: act.name,
+      amount: f.amount, unit: act.unit, intensity: f.intensity,
+      note: f.note || '', exp: exp, gold: gold, backdated: backdated
+    });
+
+    var questExp = 0;
+    if (!backdated && act.mode === 'time') {
+      questExp += payoutForAdvance(state.daily.quests, f.categoryId, f.amount);
+      questExp += payoutForAdvance(state.weekly.quests, f.categoryId, f.amount);
+    }
+
+    say('+' + exp + ' EXP recorded.' + (gold ? ' +' + gold + ' Gold.' : '') +
+        (questExp ? ' Quest cleared: +' + questExp + ' EXP.' : ''),
+        '+' + exp + ' EXP' + (gold ? ', +' + gold + ' Gold' : '') +
+        (questExp ? ' (+' + questExp + ' from quests)' : ''), 'good');
+    afterChange();
+  }
+
+  // Auto-advancing a quest by logging time must pay the same reward as
+  // clearing it by hand, otherwise logging silently costs you the quest EXP.
+  function payoutForAdvance(list, categoryId, minutes) {
+    var wasDone = [];
+    for (var i = 0; i < list.length; i++) wasDone.push(list[i].done);
+    Quests.autoAdvance(list, categoryId, minutes);
+    var total = 0;
+    for (var j = 0; j < list.length; j++) {
+      if (wasDone[j] || !list[j].done) continue;
+      grantExp(list[j].categoryId, list[j].exp);
+      state.player.gold += goldFor(list[j].exp);
+      total += list[j].exp;
+    }
+    if (total) sfx.complete();
+    return total;
+  }
+
+  // Timer --------------------------------------------------------------------
+
+  function startTimer(categoryId, activityId, intensity) {
+    var act = activityById(categoryId, activityId);
+    if (!act) { UI.toast('Pick an activity first.', 'bad'); return; }
+    if (act.mode !== 'time') { UI.toast('The timer only works on time-based activities.', 'bad'); return; }
+    state.timer = {
+      categoryId: categoryId, activityId: activityId, intensity: intensity,
+      label: act.name, startedAt: Date.now()
+    };
+    save(); paint(); startTick();
+  }
+
+  function stopTimer(discard) {
+    if (!state.timer) return;
+    var t = state.timer, elapsedMs = Date.now() - t.startedAt;
+    state.timer = null;
+    stopTick();
+    if (discard) { save(); paint(); UI.toast('Session discarded.', ''); return; }
+    var minutes = Math.floor(elapsedMs / 60000);
+    if (elapsedMs < 60000) { save(); paint(); UI.toast('Under a minute, so nothing was logged.', ''); return; }
+    if (minutes > (state.stats.longestFocusMin || 0)) state.stats.longestFocusMin = minutes;
+    logActivity({ categoryId: t.categoryId, activityId: t.activityId, amount: minutes,
+                  intensity: t.intensity, note: 'focus session' });
+  }
+
+  function startTick() {
+    stopTick();
+    tickHandle = setInterval(function () { if (screen === 'log') paint(); }, 1000);
+  }
+  function stopTick() { if (tickHandle) { clearInterval(tickHandle); tickHandle = null; } }
+
+  function restoreTimer() {
+    if (!state.timer) return;
+    var elapsed = Date.now() - state.timer.startedAt;
+    if (elapsed > 6 * 3600000) {
+      state.timer = null;
+      say('A forgotten session was discarded.', 'Timer ran over 6 hours and was discarded.', 'bad');
+      save();
+    } else {
+      startTick();
+    }
+  }
+
+  // Actions ------------------------------------------------------------------
+
+  function val(id) { var el = document.getElementById(id); return el ? el.value : ''; }
+  function numVal(id) { return Number(val(id)) || 0; }
+
+  function findQuest(scope, id) {
+    var list = scope === 'weekly' ? state.weekly.quests
+             : scope === 'penalty' ? [state.daily.penaltyQuest]
+             : state.daily.quests;
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i];
+    return null;
+  }
+
+  function questProgress(scope, id, amount) {
+    var quest = findQuest(scope, id);
+    if (!quest) return;
+    var was = quest.done;
+    Quests.addProgress(quest, amount === 'all' ? quest.target : amount);
+    if (!was && quest.done) {
+      grantExp(quest.categoryId, quest.exp);
+      var gold = goldFor(quest.exp);
+      state.player.gold += gold;
+      sfx.complete();
+      if (quest.isPenalty) {
+        state.daily.penaltyQuest = null;
+        say('Penalty cleared. Gold income restored.', 'Penalty quest cleared.', 'good');
+      } else {
+        say('Quest complete. +' + quest.exp + ' EXP.' + (gold ? ' +' + gold + ' Gold.' : ''),
+            'Quest complete: +' + quest.exp + ' EXP', 'good');
+      }
+    }
+    afterChange();
+  }
+
+  var ACTIONS = {
+    'daily-inc':   function (el) { questProgress('daily', el.getAttribute('data-id'), 1); },
+    'daily-done':  function (el) { questProgress('daily', el.getAttribute('data-id'), 'all'); },
+    'weekly-inc':  function (el) { questProgress('weekly', el.getAttribute('data-id'), 1); },
+    'weekly-done': function (el) { questProgress('weekly', el.getAttribute('data-id'), 'all'); },
+    'penalty-inc': function (el) { questProgress('penalty', el.getAttribute('data-id'), 1); },
+    'penalty-done':function (el) { questProgress('penalty', el.getAttribute('data-id'), 'all'); },
+
+    'reroll': function (el) {
+      var res = Quests.rerollQuest(state, el.getAttribute('data-id'));
+      if (!res.ok) { UI.toast(res.error, 'bad'); return; }
+      say('Quest re-rolled.', 'Quest swapped.', 'info');
+      save(); paint();
+    },
+
+    'gate-task': function (el) {
+      if (!state.gate) return;
+      var idx = Number(el.getAttribute('data-idx'));
+      state.gate.tasks[idx].done = el.checked;
+      var all = true;
+      for (var i = 0; i < state.gate.tasks.length; i++) if (!state.gate.tasks[i].done) all = false;
+      if (all) {
+        var g = state.gate;
+        state.gate = null;
+        state.stats.gatesCleared += 1;
+        grantExp(state.categories[0].id, 0);
+        var per = Math.round(g.exp / state.categories.length);
+        for (var c = 0; c < state.categories.length; c++) grantExp(state.categories[c].id, per);
+        state.player.gold += goldFor(g.exp) ? g.gold : 0;
+        sfx.complete();
+        say('Gate cleared. ' + g.exp + ' EXP distributed.', 'Gate cleared: +' + g.exp + ' EXP', 'good');
+      }
+      afterChange();
+    },
+
+    'mq-create': function () {
+      var name = val('mq-name').trim();
+      if (!name) { UI.toast('Give the quest a name.', 'bad'); return; }
+      var lines = val('mq-milestones').split('\n'), ms = [];
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i].trim();
+        if (!line) continue;
+        var parts = line.split('|');
+        ms.push({ text: parts[0].trim(), exp: parts[1] ? Number(parts[1].trim()) || 0 : 100 });
+      }
+      if (!ms.length) { UI.toast('Add at least one milestone.', 'bad'); return; }
+      var bossName = val('mq-boss').trim();
+      state.mainQuests.push(Quests.newMainQuest({
+        name: name, categoryId: val('mq-cat'), milestones: ms,
+        deadline: val('mq-deadline') || null,
+        exp: numVal('mq-exp'), gold: numVal('mq-gold'),
+        boss: bossName ? { name: bossName, exp: numVal('mq-boss-exp'), gold: numVal('mq-boss-gold') } : null
+      }));
+      say('Main quest accepted: ' + name + '.', 'Main quest created.', 'good');
+      save(); paint();
+    },
+
+    'ms-toggle': function (el) {
+      var res = Quests.completeMilestone(state, el.getAttribute('data-quest'), el.getAttribute('data-ms'));
+      if (res.exp) grantExp(res.categoryId, res.exp);
+      if (res.gold) state.player.gold += res.gold;
+      if (res.questComplete) { sfx.levelUp(); say('Main quest complete.', 'Main quest complete.', 'good'); }
+      else if (res.bossUnlocked) say('Boss fight unlocked.', 'Boss unlocked.', 'info');
+      else if (res.exp) say('Milestone cleared. +' + res.exp + ' EXP.', '+' + res.exp + ' EXP', 'good');
+      afterChange();
+    },
+
+    'boss-win': function (el) {
+      var res = Quests.resolveBoss(state, el.getAttribute('data-quest'), true);
+      grantExp(res.categoryId, res.exp);
+      state.player.gold += res.gold;
+      say('Boss defeated. +' + res.exp + ' EXP, +' + res.gold + ' Gold.',
+          'Boss cleared: +' + res.exp + ' EXP', 'good');
+      afterChange();
+    },
+
+    'boss-lose': function (el) {
+      var res = Quests.resolveBoss(state, el.getAttribute('data-quest'), false);
+      sfx.penalty();
+      say('Defeat. ' + res.lost + ' EXP lost. Re-challenge pays 60%.',
+          'Boss defeat: lost ' + res.lost + ' EXP', 'bad');
+      afterChange();
+    },
+
+    'mq-abandon': function (el) {
+      var quest = Quests.findMain(state, el.getAttribute('data-quest'));
+      if (!quest) return;
+      quest.status = 'abandoned';
+      say('Quest abandoned.', 'Quest abandoned.', '');
+      save(); paint();
+    },
+
+    'lg-cat': function (el) { ctx.logCat = el.value; paint(); },
+    'tm-cat': function (el) { ctx.logCat = el.value; paint(); },
+
+    'log-add': function () {
+      logActivity({ categoryId: val('lg-cat'), activityId: val('lg-act'), amount: numVal('lg-amt'),
+                    intensity: val('lg-int'), forDate: val('lg-date'), note: val('lg-note') });
+    },
+
+    'timer-start':  function () { startTimer(val('tm-cat'), val('tm-act'), val('tm-int')); },
+    'timer-stop':   function () { stopTimer(false); },
+    'timer-cancel': function () { stopTimer(true); },
+
+    'buy': function (el) {
+      var id = el.getAttribute('data-id'), item = null;
+      for (var i = 0; i < state.shop.items.length; i++) if (state.shop.items[i].id === id) item = state.shop.items[i];
+      if (!item) return;
+      if (state.player.gold < item.cost) {
+        UI.toast('Not enough Gold. You need ' + (item.cost - state.player.gold) + ' more.', 'bad');
+        return;
+      }
+      state.player.gold -= item.cost;
+      if (id === 'shop_reroll') {
+        if (state.player.rerolls.purchased >= 3) {
+          state.player.gold += item.cost;
+          UI.toast('You can hold at most 3 re-roll tokens.', 'bad');
+          return;
+        }
+        state.player.rerolls.purchased += 1;
+      }
+      state.shop.purchases.push({ id: 'pu_' + Date.now(), itemId: id, name: item.name,
+                                  cost: item.cost, date: Cal.todayKey() });
+      say('Purchased: ' + item.name + '.', 'Bought ' + item.name, 'good');
+      save(); paint();
+    },
+
+    'shop-add': function () {
+      var name = val('sh-name').trim();
+      if (!name) { UI.toast('Name the reward.', 'bad'); return; }
+      state.shop.items.push({ id: 'it_' + Date.now(), name: name, cost: Math.max(1, numVal('sh-cost')), note: val('sh-note').trim() });
+      save(); paint();
+    },
+
+    'shop-remove': function (el) {
+      var id = el.getAttribute('data-id');
+      for (var i = 0; i < state.shop.items.length; i++) {
+        if (state.shop.items[i].id === id) { state.shop.items.splice(i, 1); break; }
+      }
+      save(); paint();
+    },
+
+    'equip': function (el) {
+      var id = el.getAttribute('data-id');
+      state.player.equippedTitle = state.player.equippedTitle === id ? null : id;
+      save(); paint();
+    },
+
+    'ur-add': function () {
+      var res = Cal.addUnableRange(state, val('ur-start'), val('ur-end'), val('ur-note').trim(), Cal.todayKey());
+      if (!res.ok) { UI.toast(res.error, 'bad'); return; }
+      say('Unable days recorded. No penalties will apply.', 'Unable days saved.', 'good');
+      save(); paint();
+    },
+
+    'ur-remove': function (el) {
+      var res = Cal.removeUnableRange(state, el.getAttribute('data-id'), Cal.todayKey());
+      if (!res.ok) { UI.toast(res.error, 'bad'); return; }
+      save(); paint();
+    },
+
+    'rest-today':     function () { spendRest(Cal.todayKey()); },
+    'rest-yesterday': function () { spendRest(Cal.addDays(Cal.todayKey(), -1)); },
+
+    'save-name': function () {
+      state.player.name = val('pl-name').trim() || 'Hunter';
+      save(); paint();
+    },
+
+    'toggle-sound': function (el) { state.settings.sound = el.checked; save(); },
+    'toggle-voice': function (el) { state.settings.systemVoice = el.checked; save(); paint(); },
+
+    'export': function () {
+      var box = document.getElementById('io-box');
+      box.value = Store.exportJSON(state);
+      box.select();
+      UI.toast('Save exported below. Copy it somewhere safe.', 'good');
+    },
+
+    'import': function () {
+      var text = val('io-box').trim();
+      if (!text) { UI.toast('Paste a save into the box first.', 'bad'); return; }
+      var res = Store.importJSON(text);
+      if (!res.ok) { UI.toast(res.error, 'bad'); return; }
+      state = res.state;
+      save();
+      boot(true);
+      UI.toast('Save imported.', 'good');
+    },
+
+    'wipe': function () {
+      if (!window.confirm('Erase all progress? This cannot be undone. Export first if you are unsure.')) return;
+      state = Store.reset();
+      boot(true);
+      UI.toast('Everything erased.', '');
+    }
+  };
+
+  function spendRest(dateKey) {
+    var res = Cal.spendRestDay(state, dateKey, Cal.todayKey());
+    if (!res.ok) { UI.toast(res.error, 'bad'); return; }
+    var undo = Quests.revertPenalty(state, dateKey);
+    if (undo.ok) {
+      say('Rest day applied retroactively. ' + undo.refunded + ' EXP refunded, streak restored to ' + state.player.streak + '.',
+          'Penalty reversed: ' + undo.refunded + ' EXP refunded.', 'good');
+    } else {
+      say('Rest day claimed. Streak frozen at ' + state.player.streak + '.',
+          'Rest day used. ' + state.player.restDays.remaining + ' left.', 'good');
+    }
+    save(); paint();
+  }
+
+  // Boot ---------------------------------------------------------------------
+
+  function wire() {
+    document.addEventListener('click', function (e) {
+      var nav = e.target.closest ? e.target.closest('[data-nav]') : null;
+      if (nav) { screen = nav.getAttribute('data-nav'); paint(); return; }
+      var el = e.target.closest ? e.target.closest('[data-action]') : null;
+      if (!el || el.tagName === 'SELECT' || el.type === 'checkbox') return;
+      var fn = ACTIONS[el.getAttribute('data-action')];
+      if (fn) { e.preventDefault(); fn(el); }
+    });
+    document.addEventListener('change', function (e) {
+      var el = e.target.closest ? e.target.closest('[data-action]') : null;
+      if (!el) return;
+      if (el.tagName !== 'SELECT' && el.type !== 'checkbox') return;
+      var fn = ACTIONS[el.getAttribute('data-action')];
+      if (fn) fn(el);
+    });
+  }
+
+  function boot(reboot) {
+    if (!reboot) {
+      var loaded = Store.load();
+      state = loaded.state;
+      ctx.warning = loaded.warning;
+    }
+    var today = Cal.todayKey();
+    Cal.ensureReserves(state, today);
+    rollover(today);
+    Awards.evaluate(state);
+    save();
+    restoreTimer();
+    paint();
+    if (!reboot) wire();
+  }
+
+  if (typeof document !== 'undefined' && document.getElementById('rail')) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { boot(false); });
+    else boot(false);
+  }
+
+  return {
+    boot: boot,
+    logActivity: function (f) { logActivity(f); },
+    getState: function () { return state; },
+    save: save
+  };
 })();

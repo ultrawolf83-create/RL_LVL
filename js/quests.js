@@ -164,6 +164,7 @@ var Quests = (function () {
     }
     var quests = state.daily.quests || [];
     var failed = [], losses = [];
+    var streakBefore = state.player.streak;
     for (var i = 0; i < quests.length; i++) {
       if (quests[i].done) continue;
       failed.push(quests[i]);
@@ -198,8 +199,29 @@ var Quests = (function () {
       mode: worst.mode, unit: worst.unit, exp: worst.exp, done: false, isPenalty: true
     };
     state.daily.penaltyQuest = pq;
+    // Recorded so a retroactive rest day can undo exactly this penalty.
+    state.lastPenalty = { date: dateKey, losses: losses, streakBefore: streakBefore, streakSaved: saved };
     return { skipped: false, reason: 'failed', losses: losses, failed: failed, penaltyQuest: pq,
              streakBroken: !saved, streakSaved: saved, perfect: false };
+  }
+
+  // Undo the penalty recorded for dateKey. Used when a rest day is spent
+  // retroactively on yesterday.
+  function revertPenalty(state, dateKey) {
+    var lp = state.lastPenalty;
+    if (!lp || lp.date !== dateKey) return { ok: false, refunded: 0 };
+    var refunded = 0;
+    for (var i = 0; i < lp.losses.length; i++) {
+      var cat = categoryById(state, lp.losses[i].categoryId);
+      if (!cat) continue;
+      cat.exp += lp.losses[i].amount;
+      refunded += lp.losses[i].amount;
+    }
+    state.player.streak = lp.streakBefore;
+    if (lp.streakSaved && state.player.streakSaves) state.player.streakSaves.remaining += 1;
+    state.daily.penaltyQuest = null;
+    state.lastPenalty = null;
+    return { ok: true, refunded: refunded };
   }
 
   function resolveWeek(state, quests) {
@@ -323,7 +345,7 @@ var Quests = (function () {
     scaleTarget: scaleTarget, scaleExp: scaleExp, buildQuest: buildQuest,
     rollDaily: rollDaily, rollWeekly: rollWeekly, addProgress: addProgress,
     autoAdvance: autoAdvance, rerollQuest: rerollQuest,
-    resolveDay: resolveDay, resolveWeek: resolveWeek,
+    resolveDay: resolveDay, resolveWeek: resolveWeek, revertPenalty: revertPenalty,
     maybeOpenGate: maybeOpenGate, gateExpired: gateExpired,
     newMainQuest: newMainQuest, completeMilestone: completeMilestone, resolveBoss: resolveBoss,
     findMain: findMain, categoryById: categoryById

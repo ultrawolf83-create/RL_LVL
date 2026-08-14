@@ -320,6 +320,27 @@ unable.daily.quests = [q('physical', 100, false)];
 t.eq(Quests.resolveDay(unable, '2026-08-13').skipped, true, 'unable day skips resolution');
 t.eq(unable.player.streak, 6, 'streak frozen on unable days');
 
+t.group('quests: retroactive rest day reverses a penalty');
+var rev = penaltyState();
+rev.daily.quests = [q('physical', 100, false), q('academic', 60, false)];
+Quests.resolveDay(rev, '2026-08-13');
+t.eq(rev.categories[0].exp, 175, 'penalty applied before reversal');
+t.eq(rev.player.streak, 0, 'streak broken before reversal');
+var undo = Quests.revertPenalty(rev, '2026-08-13');
+t.eq(undo.ok, true, 'penalty reverted');
+t.eq(undo.refunded, 40, 'both losses refunded');
+t.eq(rev.categories[0].exp, 200, 'physical exp restored');
+t.eq(rev.categories[1].exp, 200, 'academic exp restored');
+t.eq(rev.player.streak, 6, 'streak restored to its pre-failure value');
+t.eq(rev.daily.penaltyQuest, null, 'penalty quest cleared');
+t.eq(Quests.revertPenalty(rev, '2026-08-13').ok, false, 'reverting twice is a no-op');
+
+var revWrong = penaltyState();
+revWrong.daily.quests = [q('physical', 100, false)];
+Quests.resolveDay(revWrong, '2026-08-13');
+t.eq(Quests.revertPenalty(revWrong, '2026-08-11').ok, false, 'only the recorded date can be reverted');
+t.eq(revWrong.categories[0].exp, 175, 'wrong-date revert changes nothing');
+
 t.group('quests: weekly resolution');
 var wk = penaltyState();
 wk.player.streak = 4;
