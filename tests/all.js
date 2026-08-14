@@ -264,6 +264,59 @@ t.eq(list[0].done, true, 'auto-advance can complete a quest');
 t.eq(list[1].progress, 0, 'count-mode quests are untouched');
 t.eq(list[2].progress, 0, 'other categories untouched');
 
+t.group('quests: grouping');
+function gq(id, cat, exp, done) {
+  return { id: id, categoryId: cat, text: id, target: 1, progress: done ? 1 : 0,
+           mode: 'count', unit: 'x', exp: exp, done: !!done, templateId: id };
+}
+var gs = availState();
+var glist = [gq('a','personal',50,false), gq('b','physical',60,true), gq('c','personal',20,true),
+             gq('d','academic',70,false), gq('e','physical',40,false)];
+var gr = Quests.groupQuests(gs, glist, 'custom');
+t.eq(gr.map(function (x) { return x.id; }), ['physical','academic','personal'], 'groups follow category order');
+t.eq(gr[0].quests.map(function (x) { return x.id; }), ['b','e'], 'physical group holds its own quests');
+t.eq(gr[0].cleared + '/' + gr[0].total, '1/2', 'group counts cleared');
+t.eq(gr[2].cleared + '/' + gr[2].total, '1/2', 'personal group counts cleared');
+
+var empty = Quests.groupQuests(gs, [gq('a','personal',50,false)], 'custom');
+t.eq(empty.map(function (x) { return x.id; }), ['personal'], 'categories with no quests are omitted');
+
+var orphan = Quests.groupQuests(gs, [gq('z','ghost',10,false)], 'custom');
+t.eq(orphan.map(function (x) { return x.id; }), ['ghost'], 'a quest with no category still gets a group');
+t.eq(orphan[0].orphan, true, 'orphan group flagged');
+
+gs.categories.reverse();
+t.eq(Quests.groupQuests(gs, glist, 'custom').map(function (x) { return x.id; }), ['personal','academic','physical'],
+     'reordering categories reorders the groups');
+gs.categories.reverse();
+
+t.group('quests: sorting');
+var slist = [gq('a','personal',50,true), gq('b','personal',90,false), gq('c','personal',20,false)];
+t.eq(Quests.sortQuests(slist, 'custom').map(function (x) { return x.id; }), ['a','b','c'], 'custom keeps array order');
+t.eq(Quests.sortQuests(slist, 'todo').map(function (x) { return x.id; }), ['b','c','a'], 'unfinished first, stable among equals');
+t.eq(Quests.sortQuests(slist, 'exp-desc').map(function (x) { return x.id; }), ['b','a','c'], 'biggest reward first');
+t.eq(Quests.sortQuests(slist, 'exp-asc').map(function (x) { return x.id; }), ['c','a','b'], 'smallest reward first');
+t.eq(Quests.sortQuests(slist, 'custom') === slist, false, 'sorting returns a copy, not the original array');
+var tied = [gq('x','personal',50,false), gq('y','personal',50,false)];
+t.eq(Quests.sortQuests(tied, 'exp-desc').map(function (x) { return x.id; }), ['x','y'], 'ties keep their relative order');
+
+t.group('quests: manual reordering');
+var mlist = [gq('a','physical',10,false), gq('b','personal',10,false), gq('c','physical',10,false)];
+t.eq(Quests.moveQuest(mlist, 'c', -1), true, 'move reports success');
+t.eq(mlist.map(function (x) { return x.id; }), ['c','b','a'], 'a quest swaps with its category neighbour, skipping other categories');
+t.eq(Quests.moveQuest(mlist, 'c', -1), false, 'first in its category cannot move up');
+t.eq(Quests.moveQuest(mlist, 'a', 1), false, 'last in its category cannot move down');
+t.eq(Quests.moveQuest(mlist, 'b', -1), false, 'a lone quest in its category cannot move');
+t.eq(mlist.map(function (x) { return x.id; }), ['c','b','a'], 'failed moves change nothing');
+t.eq(Quests.moveQuest(mlist, 'nope', 1), false, 'unknown quest id is a no-op');
+
+var cs = availState();
+t.eq(Quests.moveCategory(cs, 'academic', -1), true, 'category moves up');
+t.eq(cs.categories.map(function (x) { return x.id; }), ['academic','physical','mind','personal'], 'category order changed');
+t.eq(Quests.moveCategory(cs, 'academic', -1), false, 'first category cannot move up');
+t.eq(Quests.moveCategory(cs, 'personal', 1), false, 'last category cannot move down');
+t.eq(Quests.moveCategory(cs, 'ghost', 1), false, 'unknown category is a no-op');
+
 t.group('quests: rerolls');
 var rr = availState();
 rr.daily = { date: '2026-08-14', quests: Quests.rollDaily(rr, '2026-08-14', seq([0.1, 0.4, 0.7, 0.2, 0.5])), penaltyQuest: null };

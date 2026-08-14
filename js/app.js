@@ -348,6 +348,16 @@ var App = (function () {
     afterChange();
   }
 
+  function moveQuest(el, delta) {
+    var scope = el.getAttribute('data-scope') || 'daily';
+    var list = scope === 'weekly' ? state.weekly.quests : state.daily.quests;
+    if (Quests.moveQuest(list, el.getAttribute('data-id'), delta)) { save(); paint(); }
+  }
+
+  function moveGroup(categoryId, delta) {
+    if (Quests.moveCategory(state, categoryId, delta)) { save(); flush(); paint(); }
+  }
+
   var ACTIONS = {
     'daily-inc':   function (el) { questProgress('daily', el.getAttribute('data-id'), 1); },
     'daily-done':  function (el) { questProgress('daily', el.getAttribute('data-id'), 'all'); },
@@ -355,6 +365,39 @@ var App = (function () {
     'weekly-done': function (el) { questProgress('weekly', el.getAttribute('data-id'), 'all'); },
     'penalty-inc': function (el) { questProgress('penalty', el.getAttribute('data-id'), 1); },
     'penalty-done':function (el) { questProgress('penalty', el.getAttribute('data-id'), 'all'); },
+
+    // Grouping and ordering --------------------------------------------------
+
+    'group-toggle': function (el) {
+      var id = el.getAttribute('data-id');
+      state.ui.collapsed = state.ui.collapsed || {};
+      if (state.ui.collapsed[id]) delete state.ui.collapsed[id];
+      else state.ui.collapsed[id] = true;
+      save(); paint();
+    },
+
+    'groups-expand': function () { state.ui.collapsed = {}; save(); paint(); },
+
+    'groups-collapse': function () {
+      var map = {};
+      for (var i = 0; i < state.categories.length; i++) {
+        map['daily:' + state.categories[i].id] = true;
+        map['weekly:' + state.categories[i].id] = true;
+      }
+      state.ui.collapsed = map;
+      save(); paint();
+    },
+
+    'quest-sort': function (el) {
+      state.ui.questSort = el.value;
+      save(); paint();
+    },
+
+    'quest-up':   function (el) { moveQuest(el, -1); },
+    'quest-down': function (el) { moveQuest(el, 1); },
+
+    'group-up':   function (el) { moveGroup(el.getAttribute('data-id'), -1); },
+    'group-down': function (el) { moveGroup(el.getAttribute('data-id'), 1); },
 
     'reroll': function (el) {
       var res = Quests.rerollQuest(state, el.getAttribute('data-id'));

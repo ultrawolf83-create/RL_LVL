@@ -137,9 +137,18 @@ var Screens = (function () {
       // Habits are standing, not drawn, so there is nothing to swap them for.
       if (opts.reroll && !quest.habit) actions += '<button class="btn btn-sm btn-icon" data-action="reroll" data-id="' + esc(quest.id) + '" title="Swap this quest">&#8635;</button>';
     }
+    var move = '';
+    if (opts.move) {
+      var sc = opts.scope || 'daily';
+      move = '<div class="quest-move">' +
+        '<button class="btn btn-sm btn-icon" data-action="quest-up" data-scope="' + sc + '" data-id="' + esc(quest.id) + '"' +
+          (opts.first ? ' disabled' : '') + ' title="Move up">&#9650;</button>' +
+        '<button class="btn btn-sm btn-icon" data-action="quest-down" data-scope="' + sc + '" data-id="' + esc(quest.id) + '"' +
+          (opts.last ? ' disabled' : '') + ' title="Move down">&#9660;</button></div>';
+    }
     var sub = quest.subId ? subName(state, quest.categoryId, quest.subId) : '';
     var needs = quest.target > 1 ? ' &middot; needs ' + num(quest.target) + ' ' + esc(quest.unit || '') : '';
-    return '<div class="' + cls + '">' +
+    return '<div class="' + cls + '">' + move +
       '<div class="quest-body"><div class="quest-text">' + esc(quest.text) + '</div>' +
       (quest.how ? '<div class="quest-how">' + esc(quest.how) + '</div>' : '') +
       '<div class="quest-meta">' + (quest.habit ? '<span class="frost">habit</span> &middot; ' : '') +
@@ -151,6 +160,54 @@ var Screens = (function () {
       '<div class="quest-actions">' + actions + '</div></div>';
   }
 
+  function questGroups(state, list, opts) {
+    var ui = state.ui || {};
+    var mode = ui.questSort || 'custom';
+    var collapsed = ui.collapsed || {};
+    var groups = Quests.groupQuests(state, list, mode);
+    var html = '', i, j;
+
+    for (i = 0; i < groups.length; i++) {
+      var g = groups[i];
+      // Namespaced so collapsing Personal in the daily panel does not also
+      // collapse it in the weekly one.
+      var key = (opts.scope || 'daily') + ':' + g.id;
+      var shut = !!collapsed[key];
+      var pct = g.total ? (g.cleared / g.total) * 100 : 0;
+      var allDone = g.cleared === g.total;
+
+      var body = '';
+      for (j = 0; j < g.quests.length; j++) {
+        body += questRow(state, g.quests[j], {
+          reroll: opts.reroll,
+          scope: opts.scope,
+          move: mode === 'custom' && g.quests.length > 1,
+          first: j === 0,
+          last: j === g.quests.length - 1
+        });
+      }
+
+      html += '<div class="qgroup' + (shut ? ' shut' : '') + (allDone ? ' cleared' : '') + '">' +
+        '<div class="qgroup-head">' +
+          '<button class="qgroup-toggle" data-action="group-toggle" data-id="' + esc(key) + '" ' +
+            'aria-expanded="' + (shut ? 'false' : 'true') + '">' +
+            '<span class="caret">' + (shut ? '&#9656;' : '&#9662;') + '</span>' +
+            '<span class="qgroup-name">' + esc(g.name) + '</span>' +
+            '<span class="qgroup-count">' + g.cleared + ' / ' + g.total + '</span>' +
+          '</button>' +
+          '<span class="qgroup-bar"><i style="width:' + pct.toFixed(0) + '%"></i></span>' +
+          (opts.reorderGroups !== false ?
+            '<span class="qgroup-actions">' +
+              '<button class="btn btn-sm btn-icon" data-action="group-up" data-id="' + esc(g.id) + '" title="Move this category up">&#9650;</button>' +
+              '<button class="btn btn-sm btn-icon" data-action="group-down" data-id="' + esc(g.id) + '" title="Move this category down">&#9660;</button>' +
+            '</span>' : '') +
+        '</div>' +
+        (shut ? '' : '<div class="qgroup-body">' + body + '</div>') +
+      '</div>';
+    }
+    return html;
+  }
+
   function quests(state) {
     var out = '', i;
     var pq = state.daily.penaltyQuest;
@@ -160,11 +217,30 @@ var Screens = (function () {
         questRow(state, pq, { scope: 'penalty' }), 'alert');
     }
 
-    var dq = state.daily.quests, dhtml = '', cleared = 0;
-    for (i = 0; i < dq.length; i++) { dhtml += questRow(state, dq[i], { reroll: true }); if (dq[i].done) cleared++; }
+    var dq = state.daily.quests, cleared = 0;
+    for (i = 0; i < dq.length; i++) if (dq[i].done) cleared++;
     var rr = state.player.rerolls.free + state.player.rerolls.purchased;
+    var mode = (state.ui && state.ui.questSort) || 'custom';
+
+    var sortOpts = '';
+    for (i = 0; i < Quests.SORTS.length; i++) {
+      sortOpts += '<option value="' + Quests.SORTS[i].id + '"' + (Quests.SORTS[i].id === mode ? ' selected' : '') + '>' +
+                  esc(Quests.SORTS[i].label) + '</option>';
+    }
+
+    var controls = '<div class="qtools">' +
+      '<label class="qtools-sort"><span>Order</span><select id="q-sort" data-action="quest-sort">' + sortOpts + '</select></label>' +
+      '<button class="btn btn-sm" data-action="groups-expand">Expand all</button>' +
+      '<button class="btn btn-sm" data-action="groups-collapse">Collapse all</button>' +
+      '</div>' +
+      (mode === 'custom'
+        ? '<p class="hint">Use the arrows on a quest to reorder it inside its category, and the arrows on a category header to move the whole group. Category order sticks; quest order lasts the day.</p>'
+        : '<p class="hint">Switch back to <em>My order</em> to arrange quests by hand.</p>');
+
     out += panel('Daily quests', cleared + ' / ' + dq.length + ' cleared &middot; ' + rr + ' re-roll' + (rr === 1 ? '' : 's'),
-      dhtml || '<div class="empty">No quests today. Every category may be frozen.</div>');
+      controls + (dq.length
+        ? questGroups(state, dq, { reroll: true, scope: 'daily' })
+        : '<div class="empty">No quests today. Every category may be frozen.</div>'));
 
     if (state.gate) {
       var g = state.gate, ghtml = '';
@@ -180,10 +256,12 @@ var Screens = (function () {
       out += panel(esc(g.name) + ' &middot; rank ' + g.rank, 'gate open', ghtml, 'gate');
     }
 
-    var wq = state.weekly.quests, whtml = '', wc = 0;
-    for (i = 0; i < wq.length; i++) { whtml += questRow(state, wq[i], { scope: 'weekly' }); if (wq[i].done) wc++; }
+    var wq = state.weekly.quests, wc = 0;
+    for (i = 0; i < wq.length; i++) if (wq[i].done) wc++;
     out += panel('Weekly quests', wc + ' / ' + wq.length + ' cleared &middot; resets Monday',
-      whtml || '<div class="empty">No weekly quests.</div>');
+      wq.length
+        ? questGroups(state, wq, { scope: 'weekly', reroll: false, reorderGroups: false })
+        : '<div class="empty">No weekly quests.</div>');
     return out;
   }
 

@@ -267,6 +267,93 @@ var Quests = (function () {
     return { ok: true };
   }
 
+  // Grouping and ordering ---------------------------------------------------
+
+  var SORTS = [
+    { id: 'custom',   label: 'My order' },
+    { id: 'todo',     label: 'Unfinished first' },
+    { id: 'exp-desc', label: 'Biggest reward first' },
+    { id: 'exp-asc',  label: 'Smallest reward first' }
+  ];
+
+  // Stable: equal keys keep their existing relative order, so sorting never
+  // scrambles a hand-made arrangement more than it has to.
+  function sortQuests(list, mode) {
+    var decorated = list.map(function (q, i) { return { q: q, i: i }; });
+    var key;
+    if (mode === 'todo')          key = function (d) { return d.q.done ? 1 : 0; };
+    else if (mode === 'exp-desc') key = function (d) { return -d.q.exp; };
+    else if (mode === 'exp-asc')  key = function (d) { return d.q.exp; };
+    else return list.slice();
+    decorated.sort(function (a, b) {
+      var ka = key(a), kb = key(b);
+      return ka === kb ? a.i - b.i : (ka < kb ? -1 : 1);
+    });
+    return decorated.map(function (d) { return d.q; });
+  }
+
+  // One group per category, in the category's own order. Categories with no
+  // quests today are omitted; quests whose category is gone land in a trailing
+  // group so they are never silently swallowed.
+  function groupQuests(state, list, mode) {
+    var groups = [], index = {}, i;
+    for (i = 0; i < state.categories.length; i++) {
+      var c = state.categories[i];
+      var g = { id: c.id, name: c.name, quests: [], cleared: 0 };
+      index[c.id] = g;
+      groups.push(g);
+    }
+    for (i = 0; i < list.length; i++) {
+      var q = list[i];
+      var g2 = index[q.categoryId];
+      if (!g2) {
+        g2 = { id: q.categoryId, name: q.categoryId, quests: [], cleared: 0, orphan: true };
+        index[q.categoryId] = g2;
+        groups.push(g2);
+      }
+      g2.quests.push(q);
+      if (q.done) g2.cleared++;
+    }
+    var out = [];
+    for (i = 0; i < groups.length; i++) {
+      if (!groups[i].quests.length) continue;
+      groups[i].quests = sortQuests(groups[i].quests, mode);
+      groups[i].total = groups[i].quests.length;
+      out.push(groups[i]);
+    }
+    return out;
+  }
+
+  // Swap a quest with its neighbour inside its own category. Returns whether
+  // anything moved so the caller can skip a needless repaint.
+  function moveQuest(list, questId, delta) {
+    var at = -1, i;
+    for (i = 0; i < list.length; i++) if (list[i].id === questId) at = i;
+    if (at === -1) return false;
+    var cid = list[at].categoryId;
+    var target = -1;
+    for (i = at + delta; i >= 0 && i < list.length; i += delta) {
+      if (list[i].categoryId === cid) { target = i; break; }
+    }
+    if (target === -1) return false;
+    var tmp = list[at];
+    list[at] = list[target];
+    list[target] = tmp;
+    return true;
+  }
+
+  function moveCategory(state, categoryId, delta) {
+    var at = -1;
+    for (var i = 0; i < state.categories.length; i++) if (state.categories[i].id === categoryId) at = i;
+    if (at === -1) return false;
+    var to = at + delta;
+    if (to < 0 || to >= state.categories.length) return false;
+    var tmp = state.categories[at];
+    state.categories[at] = state.categories[to];
+    state.categories[to] = tmp;
+    return true;
+  }
+
   // Penalties ---------------------------------------------------------------
 
   function penaltyFor(state, quest) {
@@ -481,7 +568,9 @@ var Quests = (function () {
   }
 
   return {
-    TEMPLATES: TEMPLATES, GATE_CHANCE: GATE_CHANCE,
+    TEMPLATES: TEMPLATES, GATE_CHANCE: GATE_CHANCE, SORTS: SORTS,
+    sortQuests: sortQuests, groupQuests: groupQuests,
+    moveQuest: moveQuest, moveCategory: moveCategory,
     scaleTarget: scaleTarget, scaleExp: scaleExp, buildQuest: buildQuest,
     allTemplates: allTemplates, alwaysTemplates: alwaysTemplates,
     activeCategories: activeCategories, isFrozen: isFrozen,

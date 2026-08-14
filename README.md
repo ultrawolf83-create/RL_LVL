@@ -89,6 +89,20 @@ there is never a question of whether something qualifies. Leaving one unfinished
 costs 25% of its reward, breaks your streak, and issues a penalty quest that
 suspends Gold income until cleared. You never de-level.
 
+**Quests are grouped by category** into collapsible panels, each showing its own
+cleared count and progress bar. Click a header to fold a group away; the state
+sticks between sessions, and the daily and weekly panels fold independently.
+
+Order them however you like:
+
+- **Arrows on a quest** move it within its own category. This lasts the day.
+- **Arrows on a category header** move the whole group — and because groups
+  follow category order, this reorders the category everywhere, including the
+  Status bars. This sticks permanently.
+- **The Order dropdown** switches to automatic sorting: unfinished first,
+  biggest reward first, or smallest first. Manual arrows hide while an automatic
+  sort is active; switch back to *My order* to hand-arrange again.
+
 **Upkeep habits** — brushing your teeth, showering, and making your bed are
 issued **every single day** rather than entering the random draw. A habit you
 only sometimes get asked about is not a habit. They are cheap (12–20 EXP) and
@@ -147,6 +161,6 @@ Everything is plain files you can edit.
 
 ## Tests
 
-Open **`tests.html`** in the same browser. It runs 332 assertions against the
+Open **`tests.html`** in the same browser. It runs 358 assertions against the
 logic modules and prints `PASS n / FAIL n`. Run it after any edit to the files
 above — it will catch a mistuned curve or a broken penalty rule immediately.

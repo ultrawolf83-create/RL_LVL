@@ -78,6 +78,7 @@ var Store = (function () {
       customTemplates: [],
       disabledTemplates: [],
       lastPenalty: null,
+      ui: { collapsed: {}, questSort: 'custom' },
       settings: { sound: true, systemVoice: true },
       stats: { totalExp: 0, sessionsLogged: 0, bossesCleared: 0, gatesCleared: 0, daysPerfect: 0, longestFocusMin: 0, upkeepDays: 0 },
       timer: null
@@ -161,6 +162,9 @@ var Store = (function () {
     }
     for (var gk in base.settings) {
       if (saved.settings[gk] === undefined) saved.settings[gk] = base.settings[gk];
+    }
+    for (var uk in base.ui) {
+      if (saved.ui[uk] === undefined) saved.ui[uk] = base.ui[uk];
     }
     return saved;
   }
