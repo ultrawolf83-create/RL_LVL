@@ -61,6 +61,21 @@ var Screens = (function () {
 
       var subs = c.subs || [];
       if (subs.length) {
+        var bal = Engine.balance(c);
+        if (bal.total > 0) {
+          var seg = '', key = '', k;
+          for (k = 0; k < bal.parts.length; k++) {
+            seg += '<i class="s' + (k % 5) + '" style="width:' + bal.parts[k].pct.toFixed(2) + '%" title="' +
+                   esc(bal.parts[k].name) + ' ' + num(bal.parts[k].exp) + ' EXP"></i>';
+            key += '<span class="bk s' + (k % 5) + '">' + esc(bal.parts[k].name) + ' ' +
+                   Math.round(bal.parts[k].pct) + '%</span>';
+          }
+          if (bal.other.pct > 0.5) {
+            seg += '<i class="rest" style="width:' + bal.other.pct.toFixed(2) + '%" title="No section ' + num(bal.other.exp) + ' EXP"></i>';
+            key += '<span class="bk rest">no section ' + Math.round(bal.other.pct) + '%</span>';
+          }
+          html += '<div class="balance" aria-hidden="true">' + seg + '</div><div class="balance-key">' + key + '</div>';
+        }
         html += '<div class="subs">';
         for (var s = 0; s < subs.length; s++) {
           var sb = subs[s], sfroz = sb.frozen || c.frozen;

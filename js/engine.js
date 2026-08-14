@@ -72,6 +72,38 @@ var Engine = (function () {
     return i < 0 ? 0 : i;
   }
 
+  // Lifetime EXP banked in a level/exp pair. Summed rather than solved in
+  // closed form so it matches expToNext's rounding exactly.
+  function totalExp(entity) {
+    var sum = 0;
+    for (var L = 0; L < entity.level; L++) sum += expToNext(L);
+    return sum + entity.exp;
+  }
+
+  // How a category's lifetime EXP splits across its sections. The remainder is
+  // work logged straight to the category with no section attached.
+  function balance(category) {
+    var total = totalExp(category);
+    var subs = category.subs || [];
+    var parts = [], claimed = 0;
+    for (var i = 0; i < subs.length; i++) {
+      var e = totalExp(subs[i]);
+      claimed += e;
+      parts.push({ id: subs[i].id, name: subs[i].name, exp: e, pct: 0 });
+    }
+    // Sections can exceed the parent only if the parent lost EXP to a penalty
+    // the section did not. Clamp so the bar never overflows.
+    var denom = Math.max(total, claimed);
+    var other = Math.max(0, total - claimed);
+    for (var j = 0; j < parts.length; j++) {
+      parts[j].pct = denom ? (parts[j].exp / denom) * 100 : 0;
+    }
+    return {
+      total: total, parts: parts,
+      other: { exp: other, pct: denom ? (other / denom) * 100 : 0 }
+    };
+  }
+
   function progressPct(category) {
     var need = expToNext(category.level);
     return need <= 0 ? 0 : Math.max(0, Math.min(100, (category.exp / need) * 100));
@@ -90,6 +122,8 @@ var Engine = (function () {
     totalLevels: totalLevels,
     rankFor: rankFor,
     rankIndex: rankIndex,
+    totalExp: totalExp,
+    balance: balance,
     progressPct: progressPct
   };
 })();

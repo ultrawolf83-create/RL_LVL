@@ -55,9 +55,13 @@ Nothing is inflated; the same effort is simply counted in two groupings, the way
 a subtotal sits inside a total.
 
 Because the level curve compounds, an attribute's *level* is not the sum of its
-section levels. Two sections at LV10 are 3,510 EXP between them, which puts the
+section levels. Two sections at LV10 are 3,506 EXP between them, which puts the
 parent at LV14 — not LV20. That is expected: the parent measures total effort,
 a section measures focused effort.
+
+Under each attribute with sections, a **balance bar** shows how its EXP splits —
+so you can see one section running away from another at a glance, without the
+level maths punishing you for adding a section in the first place.
 
 Hunter Rank is derived from top-level attributes only, so adding sections can
 never inflate your rank.

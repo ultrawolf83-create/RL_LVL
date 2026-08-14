@@ -83,6 +83,39 @@ c = { level: 1, exp: 0 };
 Engine.deductExp(c, 999);
 t.eq([c.level, c.exp], [1, 0], 'deduct at floor is a no-op');
 
+t.group('engine: lifetime exp and section balance');
+t.eq(Engine.totalExp({ level: 0, exp: 0 }), 0, 'a fresh category has banked nothing');
+t.eq(Engine.totalExp({ level: 0, exp: 40 }), 40, 'partial progress counts');
+t.eq(Engine.totalExp({ level: 1, exp: 0 }), 100, 'lv1 is 100 banked');
+t.eq(Engine.totalExp({ level: 2, exp: 0 }), 212, 'lv2 is 100 + 112');
+t.eq(Engine.totalExp({ level: 2, exp: 25 }), 237, 'plus the current bar');
+// Two sections at lv10 are 3506 between them, which is lv14 on the parent -
+// not lv20. The curve compounds, so levels do not add.
+var twoTens = Engine.totalExp({ level: 10, exp: 0 }) * 2;
+t.eq(twoTens, 3506, 'two lv10 sections bank 3506 between them');
+var parentAtTwoTens = { level: 0, exp: 0 };
+Engine.awardExp(parentAtTwoTens, twoTens);
+t.eq(parentAtTwoTens.level, 14, 'which puts the parent at lv14, not lv20');
+
+var balCat = { level: 2, exp: 0, subs: [
+  { id: 'a', name: 'A', level: 1, exp: 0 },
+  { id: 'b', name: 'B', level: 0, exp: 12 }
+]};
+var bal = Engine.balance(balCat);
+t.eq(bal.total, 212, 'parent lifetime exp');
+t.eq(bal.parts.map(function (x) { return x.exp; }), [100, 12], 'each section reports its own banked exp');
+t.eq(bal.other.exp, 100, 'the remainder is work logged with no section');
+t.eq(Math.round(bal.parts[0].pct + bal.parts[1].pct + bal.other.pct), 100, 'the split always totals 100%');
+
+t.eq(Engine.balance({ level: 0, exp: 0, subs: [] }).total, 0, 'an empty category balances to zero');
+t.eq(Engine.balance({ level: 0, exp: 0, subs: [] }).other.pct, 0, 'and reports no remainder');
+
+// A penalty can dock the parent without docking the section, so sections can
+// briefly out-total the parent. The bar must not overflow.
+var skew = Engine.balance({ level: 0, exp: 10, subs: [{ id: 'a', name: 'A', level: 1, exp: 0 }] });
+t.eq(skew.other.exp, 0, 'no negative remainder');
+t.eq(skew.parts[0].pct <= 100, true, 'section share is clamped to the bar');
+
 t.group('engine: multipliers and rank');
 t.eq(Engine.streakBonus(0), 1, 'streak 0 is neutral');
 t.eq(Engine.streakBonus(4), 1.2, 'streak 4 is +20%');
