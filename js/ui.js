@@ -94,7 +94,7 @@ var UI = (function () {
     else if (screen === 'log') html = Screens.log(state, ctx);
     else if (screen === 'shop') html = Screens.shop(state);
     else if (screen === 'records') html = Screens.records(state);
-    else html = Screens.status(state);
+    else html = Screens.status(state, ctx);
 
     if (state.dev && state.dev.paused) {
       html = '<div class="banner paused"><span>System paused &mdash; no penalties, no streak changes, no gates.</span>' +

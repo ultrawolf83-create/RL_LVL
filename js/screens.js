@@ -23,6 +23,16 @@ var Screens = (function () {
     return html;
   }
 
+  function tierOptions(selectedId) {
+    var html = '';
+    for (var i = 0; i < Tiers.TIERS.length; i++) {
+      var t = Tiers.TIERS[i];
+      html += '<option value="' + t.id + '"' + (t.id === selectedId ? ' selected' : '') + '>' +
+              t.label + '</option>';
+    }
+    return html;
+  }
+
   function subOptions(state, categoryId) {
     var c = Quests.categoryById(state, categoryId);
     var html = '<option value="">— whole category —</option>';
@@ -97,6 +107,11 @@ var Screens = (function () {
             '<div class="sub-top"><span class="sub-name">' + esc(sb.name) + badge +
               (sb.frozen ? ' <span class="chip frost">Frozen</span>' : '') + '</span>' +
             '<span class="sub-exp">' + right +
+              (tiered
+                ? '<select class="tier-pick" data-action="sub-tier" data-cat="' + esc(c.id) + '" data-id="' + esc(sb.id) + '" ' +
+                  'title="Set this section\'s tier directly">' +
+                  tierOptions(Tiers.tierFor(Engine.totalExp(sb)).id) + '</select>'
+                : '') +
               '<button class="btn btn-sm btn-icon" data-action="sub-freeze" data-cat="' + esc(c.id) + '" data-id="' + esc(sb.id) + '" title="' +
               (sb.frozen ? 'Unfreeze' : 'Freeze') + '">' + (sb.frozen ? '&#9832;' : '&#10052;') + '</button>' +
               '<button class="btn btn-sm btn-icon btn-danger" data-action="sub-remove" data-cat="' + esc(c.id) + '" data-id="' + esc(sb.id) + '" title="Delete">&times;</button>' +
@@ -111,7 +126,8 @@ var Screens = (function () {
     return html;
   }
 
-  function status(state) {
+  function status(state, ctx) {
+    ctx = ctx || {};
     var rank = Engine.rankFor(Engine.totalLevels(state));
     var title = state.player.equippedTitle ? Awards.byId(state.player.equippedTitle) : null;
     var bonus = Math.round((Engine.streakBonus(state.player.streak, Perks.streakCap(state)) - 1) * 100);
@@ -134,12 +150,23 @@ var Screens = (function () {
     out += panel('Status', 'Rank ' + rank, hero);
     out += panel('Attributes', 'frozen = no quests, no penalties', bars(state));
 
-    out += panel('Sections', 'break a category into the things you actually work on',
-      '<p class="hint">Add Math and Science under Academic, or Lifting and Running under Physical. ' +
-      'A section keeps its own level, and time logged to it levels both the section and its parent.</p>' +
+    var subParent = ctx.subCat || state.categories[0].id;
+    var parentTiered = Tiers.isTierScaled(Quests.categoryById(state, subParent));
+    out += panel('Sections', 'break an attribute into the things you actually work on',
+      '<p class="hint">Add Math and Science under Academic, or Crystal and Sword under Minecraft PvP. ' +
+      'A section keeps its own level, and time logged to it credits both the section and its parent.' +
+      (parentTiered
+        ? ' This attribute uses the community tier ladder &mdash; set where you actually are and the section starts there.'
+        : '') +
+      '</p>' +
       '<div class="row">' +
-        '<label class="field"><span>Parent category</span><select id="sb-cat">' + categoryOptions(state) + '</select></label>' +
-        '<label class="field"><span>Section name</span><input id="sb-name" placeholder="Math"></label>' +
+        '<label class="field"><span>Parent attribute</span><select id="sb-cat" data-action="sb-cat">' +
+          categoryOptions(state, subParent) + '</select></label>' +
+        '<label class="field"><span>Section name</span><input id="sb-name" placeholder="' +
+          (parentTiered ? 'Crystal' : 'Math') + '"></label>' +
+        (parentTiered
+          ? '<label class="field narrow"><span>Starting tier</span><select id="sb-tier">' + tierOptions('lt5') + '</select></label>'
+          : '') +
         '<div class="actions"><button class="btn btn-primary" data-action="sub-add">Add section</button></div>' +
       '</div>');
 

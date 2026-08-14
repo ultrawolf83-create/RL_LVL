@@ -80,6 +80,16 @@ var Engine = (function () {
     return sum + entity.exp;
   }
 
+  // Rewrite an entity's level/exp so its lifetime EXP is exactly `amount`.
+  // Rebuilt from zero through awardExp so the level and the remainder are
+  // always a consistent pair.
+  function setTotalExp(entity, amount) {
+    entity.level = 0;
+    entity.exp = 0;
+    awardExp(entity, Math.max(0, Math.round(amount)));
+    return totalExp(entity);
+  }
+
   // How a category's lifetime EXP splits across its sections. The remainder is
   // work logged straight to the category with no section attached.
   function balance(category) {
@@ -123,6 +133,7 @@ var Engine = (function () {
     rankFor: rankFor,
     rankIndex: rankIndex,
     totalExp: totalExp,
+    setTotalExp: setTotalExp,
     balance: balance,
     progressPct: progressPct
   };

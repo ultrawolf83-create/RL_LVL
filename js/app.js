@@ -656,8 +656,43 @@ var App = (function () {
           return;
         }
       }
-      cat.subs.push({ id: 'sb_' + Date.now().toString(36), name: name, level: 0, exp: 0, frozen: false });
-      say(name + ' registered under ' + cat.name + '.', 'Added ' + name + '.', 'good');
+      var sub = { id: 'sb_' + Date.now().toString(36), name: name, level: 0, exp: 0, frozen: false };
+      cat.subs.push(sub);
+      var startedAt = '';
+      if (Tiers.isTierScaled(cat)) {
+        var tierId = val('sb-tier') || 'lt5';
+        var tier = Tiers.byId(tierId);
+        if (tier && tier.min > 0) {
+          Engine.setTotalExp(sub, tier.min);
+          startedAt = ' at ' + tier.label;
+        }
+      }
+      say(name + ' registered under ' + cat.name + startedAt + '.', 'Added ' + name + startedAt + '.', 'good');
+      save(); flush(); paint();
+    },
+
+    'sb-cat': function (el) { ctx.subCat = el.value; paint(); },
+
+    // Declaring a tier calibrates the section only. It deliberately does not
+    // credit the parent attribute: EXP you did not earn here must not move
+    // Hunter Rank, total level, or the records those unseal.
+    'sub-tier': function (el) {
+      var cat = categoryById(el.getAttribute('data-cat'));
+      var sub = Quests.subById(state, el.getAttribute('data-cat'), el.getAttribute('data-id'));
+      if (!cat || !sub) return;
+      var target = Tiers.byId(el.value);
+      var current = Tiers.tierFor(Engine.totalExp(sub));
+      if (!target || target.id === current.id) { paint(); return; }
+      if (Tiers.TIERS.indexOf(target) < Tiers.TIERS.indexOf(current) &&
+          !window.confirm('Set ' + sub.name + ' down from ' + current.label + ' to ' + target.label +
+                          '? Progress above ' + target.label + ' is lost.')) {
+        paint();
+        return;
+      }
+      var res = Tiers.setTier(sub, target.id);
+      if (!res.ok) { UI.toast(res.error, 'bad'); paint(); return; }
+      say(sub.name + ' recorded at ' + res.tier.label + '. The attribute is unchanged.',
+          sub.name + ' set to ' + res.tier.label, res.demoted ? '' : 'good');
       save(); flush(); paint();
     },
 

@@ -158,6 +158,50 @@ t.eq(Tiers.isTierScaled({ scale: 'tier' }), true, 'tier scale detected');
 t.eq(Tiers.isTierScaled({ scale: 'level' }), false, 'level scale is not tiered');
 t.eq(Tiers.isTierScaled({}), false, 'a category with no scale is not tiered');
 t.eq(Tiers.isTierScaled(null), false, 'null is not tiered');
+t.eq(Tiers.byId('ht4').label, 'HT4', 'tier lookup by id');
+t.eq(Tiers.byId('nope'), null, 'unknown tier id is null');
+
+t.group('tiers: declaring your tier');
+// Every rung must be reachable exactly, with no rounding drift.
+var exact = true, landed = true;
+for (var tk = 0; tk < Tiers.TIERS.length; tk++) {
+  var probe = { level: 0, exp: 0 };
+  Engine.setTotalExp(probe, Tiers.TIERS[tk].min);
+  if (Engine.totalExp(probe) !== Tiers.TIERS[tk].min) exact = false;
+  if (Tiers.tierFor(Engine.totalExp(probe)).id !== Tiers.TIERS[tk].id) landed = false;
+}
+t.eq(exact, true, 'setTotalExp hits every threshold exactly');
+t.eq(landed, true, 'and every rung reads back as itself');
+
+var sec = { id: 'x', name: 'Crystal', level: 0, exp: 0 };
+var up = Tiers.setTier(sec, 'ht4');
+t.eq(up.ok, true, 'declaring a tier succeeds');
+t.eq(up.tier.label, 'HT4', 'the declared tier is reported');
+t.eq(up.demoted, false, 'moving up is not a demotion');
+t.eq(Engine.totalExp(sec), 5500, 'lifetime exp lands on the threshold');
+t.eq(Tiers.tierFor(Engine.totalExp(sec)).label, 'HT4', 'the section now reads HT4');
+t.eq(Math.round(Tiers.progress(Engine.totalExp(sec)).pct), 0, 'entering a tier means entering it, not part-way up');
+
+t.eq(Tiers.setTier(sec, 'ht4').ok, false, 're-declaring the same tier is a no-op');
+t.eq(Tiers.setTier(sec, 'ht4').same, true, 'and says so');
+t.eq(Engine.totalExp(sec), 5500, 'the no-op changed nothing');
+
+var down = Tiers.setTier(sec, 'lt5');
+t.eq(down.ok, true, 'declaring a lower tier is allowed');
+t.eq(down.demoted, true, 'and is flagged as a demotion so the caller can confirm');
+t.eq(Engine.totalExp(sec), 0, 'lifetime drops to the new threshold');
+t.eq(Tiers.setTier(sec, 'nope').ok, false, 'an unknown tier is rejected');
+
+// The parent must not move: EXP declared here was not earned here, and total
+// level drives Hunter Rank and the lore unlocks.
+var tCat = { id: 'mcpvp', name: 'Minecraft PvP', level: 3, exp: 40, scale: 'tier',
+             subs: [{ id: 's1', name: 'Crystal', level: 0, exp: 0 }] };
+var parentBefore = Engine.totalExp(tCat);
+Tiers.setTier(tCat.subs[0], 'lt2');
+t.eq(Engine.totalExp(tCat), parentBefore, 'declaring a section tier leaves the parent untouched');
+t.eq(tCat.level, 3, 'the parent level is unchanged');
+t.eq(Engine.totalExp(tCat.subs[0]), 26000, 'the section holds the declared total');
+t.eq(Engine.balance(tCat).parts[0].pct <= 100, true, 'the balance bar still cannot overflow');
 
 // Lore ----------------------------------------------------------------------
 

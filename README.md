@@ -94,6 +94,16 @@ Thirteen rungs, and note that tiers 2 and 1 have no mid rung — that is the
 community's convention, not an oversight. Climbing is deliberately brutal at the
 top: LT5 to HT5 is 1,000 EXP, HT2 to LT1 is 17,000, and HT1 sits at 80,000.
 
+**Enter the tier you actually have.** You do not grind up from LT5 to reflect a
+rank you already hold. Pick a starting tier when you create the section, and
+change it from the dropdown beside it whenever you get tested. Moving up is
+immediate; moving down asks first, since progress above the new rung is lost.
+
+Declaring a tier **calibrates the section only — it does not credit the parent
+attribute.** Entering HT4 would otherwise hand you 5,500 EXP of Hunter Rank and
+unseal a stretch of lore you had not earned. Your Minecraft PvP level still
+comes only from what you log.
+
 The attribute itself still uses numeric levels, because Hunter Rank and the
 perks are built on them. Only its sections are tiered. Any attribute can be
 switched to the ladder by setting `scale: 'tier'` in `js/state.js`.
@@ -204,7 +214,7 @@ Everything is plain files you can edit.
 
 ## Tests
 
-Open **`tests.html`** in the same browser. It runs 435 assertions against the
+Open **`tests.html`** in the same browser. It runs 456 assertions against the
 logic modules and prints `PASS n / FAIL n`. Run it after any edit to the files
 above — it will catch a mistuned curve or a broken penalty rule immediately.
 

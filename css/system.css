@@ -273,6 +273,13 @@ body {
 
 .sub.tiered .bar.mini .bar-fill { background: linear-gradient(90deg, #6b4fb0, #a58cf0); }
 
+select.tier-pick {
+  width: auto; padding: 1px 4px; font-size: 10px;
+  letter-spacing: 1px; color: var(--frost);
+  border-color: #2a6d80; background: rgba(127,216,238,.06);
+}
+select.tier-pick:hover { border-color: var(--frost); }
+
 /* Archive ------------------------------------------------------------------ */
 
 .records { margin-top: 6px; }

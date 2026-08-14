@@ -46,5 +46,24 @@ var Tiers = (function () {
 
   function isTierScaled(category) { return !!(category && category.scale === 'tier'); }
 
-  return { TIERS: TIERS, tierFor: tierFor, progress: progress, indexFor: indexFor, isTierScaled: isTierScaled };
+  function byId(id) {
+    for (var i = 0; i < TIERS.length; i++) if (TIERS[i].id === id) return TIERS[i];
+    return null;
+  }
+
+  // Declare a section's tier outright, for a holder who already has one.
+  // Lands exactly on the rung's threshold: entering a tier means entering it,
+  // not arriving part-way up.
+  function setTier(section, tierId) {
+    var tier = byId(tierId);
+    if (!tier) return { ok: false, error: 'Unknown tier.' };
+    var wasIndex = indexFor(Engine.totalExp(section));
+    var nowIndex = TIERS.indexOf(tier);
+    if (wasIndex === nowIndex) return { ok: false, error: 'Already at ' + tier.label + '.', same: true };
+    Engine.setTotalExp(section, tier.min);
+    return { ok: true, tier: tier, from: TIERS[wasIndex], demoted: nowIndex < wasIndex };
+  }
+
+  return { TIERS: TIERS, tierFor: tierFor, progress: progress, indexFor: indexFor,
+           isTierScaled: isTierScaled, byId: byId, setTier: setTier };
 })();
