@@ -115,13 +115,13 @@ var Screens = (function () {
         '<div class="actions"><button class="btn btn-primary" data-action="sub-add">Add section</button></div>' +
       '</div>');
 
-    var perks = Perks.activePerks(state), pHtml = '';
-    for (var p = 0; p < Perks.DEFS.length; p++) {
-      var def = Perks.DEFS[p], on = false;
+    var perks = Perks.activePerks(state), visible = Perks.visibleDefs(state), pHtml = '';
+    for (var p = 0; p < visible.length; p++) {
+      var def = visible[p], on = false;
       for (var k = 0; k < perks.length; k++) if (perks[k].id === def.id) on = true;
       pHtml += '<span class="chip' + (on ? '' : ' locked') + '" title="' + esc(def.desc) + '">' + esc(def.name) + '</span>';
     }
-    out += panel('Passive perks', perks.length + ' / ' + Perks.DEFS.length + ' unlocked', pHtml);
+    out += panel('Passive perks', perks.length + ' / ' + visible.length + ' unlocked', pHtml);
     return out;
   }
 
@@ -134,15 +134,18 @@ var Screens = (function () {
     if (!quest.done) {
       if (quest.target > 1) actions += '<button class="btn btn-sm" data-action="' + (opts.scope || 'daily') + '-inc" data-id="' + esc(quest.id) + '">+1</button>';
       actions += '<button class="btn btn-sm btn-primary" data-action="' + (opts.scope || 'daily') + '-done" data-id="' + esc(quest.id) + '">Clear</button>';
-      if (opts.reroll) actions += '<button class="btn btn-sm btn-icon" data-action="reroll" data-id="' + esc(quest.id) + '" title="Swap this quest">&#8635;</button>';
+      // Habits are standing, not drawn, so there is nothing to swap them for.
+      if (opts.reroll && !quest.habit) actions += '<button class="btn btn-sm btn-icon" data-action="reroll" data-id="' + esc(quest.id) + '" title="Swap this quest">&#8635;</button>';
     }
     var sub = quest.subId ? subName(state, quest.categoryId, quest.subId) : '';
+    var needs = quest.target > 1 ? ' &middot; needs ' + num(quest.target) + ' ' + esc(quest.unit || '') : '';
     return '<div class="' + cls + '">' +
       '<div class="quest-body"><div class="quest-text">' + esc(quest.text) + '</div>' +
       (quest.how ? '<div class="quest-how">' + esc(quest.how) + '</div>' : '') +
-      '<div class="quest-meta"><span class="quest-cat">' + esc(catName(state, quest.categoryId)) + '</span>' +
+      '<div class="quest-meta">' + (quest.habit ? '<span class="frost">habit</span> &middot; ' : '') +
+      '<span class="quest-cat">' + esc(catName(state, quest.categoryId)) + '</span>' +
       (sub ? ' <span class="quest-sub">/ ' + esc(sub) + '</span>' : '') +
-      ' &middot; ' + num(quest.exp) + ' exp &middot; needs ' + num(quest.target) + ' ' + esc(quest.unit || '') +
+      ' &middot; ' + num(quest.exp) + ' exp' + needs +
       (quest.isPenalty ? ' &middot; <span class="danger">penalty</span>' : '') + '</div></div>' +
       '<div class="quest-prog">' + num(quest.progress) + ' / ' + num(quest.target) + '</div>' +
       '<div class="quest-actions">' + actions + '</div></div>';
@@ -443,16 +446,52 @@ var Screens = (function () {
   // Records ------------------------------------------------------------------
 
   function records(state) {
-    var i, ach = '';
-    for (i = 0; i < Awards.DEFS.length; i++) {
-      var a = Awards.DEFS[i], got = state.unlocked.indexOf(a.id) !== -1;
+    var i, ach = '', defs = Awards.visibleDefs(state);
+    for (i = 0; i < defs.length; i++) {
+      var a = defs[i], got = state.unlocked.indexOf(a.id) !== -1;
       ach += '<div class="card" style="' + (got ? '' : 'opacity:.45') + '">' +
         '<div class="cat-name">' + (got ? '' : '<span class="muted">? </span>') + esc(a.name) + '</div>' +
         '<div class="small muted">' + esc(a.desc) + '</div>' +
         (got && a.isTitle ? '<div style="margin-top:10px"><button class="btn btn-sm" data-action="equip" data-id="' + esc(a.id) + '">' +
           (state.player.equippedTitle === a.id ? 'Equipped' : 'Equip title') + '</button></div>' : '') + '</div>';
     }
-    var out = panel('Achievements', state.unlocked.length + ' / ' + Awards.DEFS.length, '<div class="grid">' + ach + '</div>');
+    var out = panel('Achievements', state.unlocked.length + ' / ' + defs.length, '<div class="grid">' + ach + '</div>');
+
+    // Category and activity management ---------------------------------------
+    var cats = '';
+    for (i = 0; i < state.categories.length; i++) {
+      var c = state.categories[i], acts = '';
+      for (var a2 = 0; a2 < c.activities.length; a2++) {
+        var ac = c.activities[a2];
+        acts += '<div class="ms"><span style="flex:1">' + esc(ac.name) +
+          ' <span class="muted small">' + ac.rate + ' EXP / ' + esc(ac.unit) +
+          (ac.mode === 'time' ? '' : ' &middot; count') + '</span></span>' +
+          '<button class="btn btn-sm btn-icon btn-danger" data-action="act-remove" data-cat="' + esc(c.id) + '" data-id="' + esc(ac.id) + '">&times;</button></div>';
+      }
+      cats += '<div class="card" style="margin-bottom:10px">' +
+        '<div class="cat-top"><span class="cat-name">' + esc(c.name) + ' <span class="cat-lv">LV ' + c.level + '</span></span>' +
+        '<span class="cat-exp">' + (c.subs || []).length + ' section' + ((c.subs || []).length === 1 ? '' : 's') +
+        '<button class="btn btn-sm btn-danger" data-action="cat-remove" data-id="' + esc(c.id) + '">Remove</button></span></div>' +
+        acts +
+        '<div class="row" style="margin-top:10px">' +
+          '<label class="field"><span>New activity</span><input id="ac-name-' + esc(c.id) + '" placeholder="Meditation"></label>' +
+          '<label class="field narrow"><span>EXP rate</span><input id="ac-rate-' + esc(c.id) + '" type="number" step="0.1" min="0.1" value="1"></label>' +
+          '<label class="field narrow"><span>Unit</span><input id="ac-unit-' + esc(c.id) + '" placeholder="min"></label>' +
+          '<label class="field narrow"><span>Type</span><select id="ac-mode-' + esc(c.id) + '">' +
+            '<option value="time">Per minute</option><option value="count">Per unit</option></select></label>' +
+          '<div class="actions"><button class="btn btn-sm" data-action="act-add" data-cat="' + esc(c.id) + '">Add</button></div>' +
+        '</div></div>';
+    }
+
+    out += panel('Categories', state.categories.length + ' active',
+      '<p class="hint">Categories are the top-level attributes. Removing one deletes its level, EXP, and ' +
+      'sections &mdash; your log history is kept. Perks and achievements tied to a removed category disappear ' +
+      'rather than sitting locked forever. Hunter Rank is the sum of category levels, so fewer categories ' +
+      'means a slower climb.</p>' +
+      '<div class="row">' +
+        '<label class="field"><span>New category</span><input id="ct-name" placeholder="Mind"></label>' +
+        '<div class="actions"><button class="btn btn-primary" data-action="cat-add">Add category</button></div>' +
+      '</div>' + cats);
 
     // Template editor
     var disabled = state.disabledTemplates || [];

@@ -6,6 +6,8 @@ function mkState(levels) {
     { id: 'academic', name: 'Academic', level: levels[1], exp: 0, frozen: false },
     { id: 'mind',     name: 'Mind',     level: levels[2], exp: 0, frozen: false },
     { id: 'personal', name: 'Personal', level: levels[3], exp: 0, frozen: false }
+    // Fixtures keep a Mind category so the "category removed" paths have
+    // something to remove. The shipped defaults no longer include it.
   ], customTemplates: [], disabledTemplates: [], dev: { paused: false }, dayResults: {} };
 }
 
@@ -125,7 +127,7 @@ t.eq(Perks.penaltyMultiplier(mkState([20, 1, 1, 1])), 0.75, 'iron will cuts pena
 t.eq(Perks.goldRate(lo), 0.20, 'default gold rate');
 t.eq(Perks.goldRate(mkState([1, 1, 1, 20])), 0.28, 'merchant raises gold rate');
 t.eq(Perks.streakCap(lo), 0.50, 'default streak cap');
-t.eq(Perks.streakCap(mkState([1, 1, 20, 1])), 0.65, 'discipline raises streak cap');
+t.eq(Perks.streakCap(mkState([25, 1, 1, 1])), 0.65, 'discipline raises streak cap (moved to Physical Lv25)');
 t.eq(Perks.dailyQuestCount(lo), 5, 'five dailies by default');
 t.eq(Perks.dailyQuestCount(mkState([1, 1, 1, 30])), 6, 'focused mind adds a slot');
 t.eq(Perks.hardIntensity(lo), 1.4, 'default hard multiplier');
@@ -138,7 +140,7 @@ t.eq(Perks.weeklyRerolls(mkState([5, 5, 5, 5])), 2, 'gatekeeper at rank C adds a
 t.eq(Perks.monthlyRestDays(lo), 3, 'three rest days by default');
 t.eq(Perks.monthlyRestDays(mkState([14, 14, 14, 14])), 4, 'sovereign at rank A adds a rest day');
 t.eq(Perks.monthlyStreakSaves(lo), 0, 'no streak saves by default');
-t.eq(Perks.monthlyStreakSaves(mkState([1, 1, 30, 1])), 1, 'unbreakable grants a streak save');
+t.eq(Perks.monthlyStreakSaves(mkState([1, 1, 1, 25])), 1, 'unbreakable grants a streak save (moved to Personal Lv25)');
 
 // Calendar ------------------------------------------------------------------
 
@@ -221,21 +223,23 @@ t.eq(Quests.scaleExp(60, 20, 0), 108, 'exp scales 4% per level');
 t.eq(Quests.scaleExp(60, 0, 0.15), 69, 'quest reward bonus applies');
 
 var qs = availState();
+var HABITS = Quests.alwaysTemplates(qs).length;
+t.eq(HABITS, 3, 'three upkeep habits ship by default');
 var daily = Quests.rollDaily(qs, '2026-08-14', seq([0.1, 0.4, 0.7, 0.2, 0.5, 0.9]));
-t.eq(daily.length, 5, 'rolls five dailies');
+t.eq(daily.length, 5 + HABITS, 'rolls five drawn quests plus the habits');
 var cats = {};
 for (var di = 0; di < daily.length; di++) cats[daily[di].categoryId] = true;
 t.eq(Object.keys(cats).length >= 4, true, 'every category represented');
 t.eq(daily[0].progress, 0, 'quests start at zero progress');
 t.eq(daily[0].done, false, 'quests start incomplete');
-t.eq(daily[0].text.indexOf('{t}'), -1, 'target substituted into text');
+t.eq(daily.every(function (x) { return x.text.indexOf('{t}') === -1; }), true, 'targets substituted into text');
 var ids = {};
 for (var dj = 0; dj < daily.length; dj++) ids[daily[dj].templateId] = true;
 t.eq(Object.keys(ids).length, daily.length, 'no repeated template in a day');
 
 var six = availState();
 six.categories[3].level = 30;
-t.eq(Quests.rollDaily(six, '2026-08-14', seq([0.1, 0.4, 0.7, 0.2, 0.5, 0.9])).length, 6, 'focused mind rolls six');
+t.eq(Quests.rollDaily(six, '2026-08-14', seq([0.1, 0.4, 0.7, 0.2, 0.5, 0.9])).length, 6 + HABITS, 'focused mind adds a drawn slot');
 
 var wq = Quests.rollWeekly(availState(), '2026-W33', seq([0.1, 0.4, 0.7, 0.2]));
 t.eq(wq.length, 3, 'rolls three weeklies');
@@ -447,6 +451,63 @@ var workoutWeekly = Quests.buildQuest(everyTpl[0], 0, 0, '2026-W33', 0, true);
 t.eq(workoutWeekly.target, 150, 'templates without an override still use 5x');
 t.eq(workoutWeekly.exp, 240, 'and 4x reward');
 
+t.group('quests: upkeep habits');
+var hb = availState();
+var habitIds = Quests.alwaysTemplates(hb).map(function (x) { return x.id; }).sort();
+t.eq(habitIds, ['x-bed', 'x-shower', 'x-teeth'], 'teeth, shower, and bed are the standing habits');
+t.eq(Quests.alwaysTemplates(hb).every(function (x) { return x.categoryId === 'personal'; }), true, 'habits live under Personal');
+
+// They are issued every day rather than drawn, so they never crowd out a roll.
+var seen = {};
+for (var hi = 0; hi < 40; hi++) {
+  var day = Quests.rollDaily(hb, '2026-09-' + (hi % 28 + 1));
+  var got = day.filter(function (x) { return x.habit; }).map(function (x) { return x.templateId; }).sort();
+  seen[got.join(',')] = (seen[got.join(',')] || 0) + 1;
+}
+t.eq(Object.keys(seen), ['x-bed,x-shower,x-teeth'], 'the same three habits appear on all 40 days');
+
+var oneDay = Quests.rollDaily(hb, '2026-09-01');
+var drawn = oneDay.filter(function (x) { return !x.habit; });
+t.eq(drawn.length, 5, 'the random draw is still five quests');
+t.eq(drawn.some(function (x) { return x.templateId === 'x-teeth'; }), false, 'habits never enter the random draw');
+
+var teeth = oneDay.filter(function (x) { return x.templateId === 'x-teeth'; })[0];
+t.eq(teeth.target, 2, 'brush twice');
+var teethTpl = Quests.TEMPLATES.filter(function (x) { return x.id === 'x-teeth'; })[0];
+t.eq(teethTpl.baseExp, 20, 'habits are cheap on purpose');
+t.eq(teeth.exp, Quests.scaleExp(20, 1, 0), 'habit reward scales with level like any other quest');
+t.eq(teeth.how.length > 20, true, 'habit explains what counts');
+var shower = oneDay.filter(function (x) { return x.templateId === 'x-shower'; })[0];
+t.eq(shower.target, 1, 'shower once');
+
+// Habits are daily-only.
+t.eq(Quests.allTemplates(hb, 'weekly').some(function (x) { return x.id === 'x-teeth'; }), false, 'no weekly teeth quest');
+
+// Freezing Personal removes the habits with it.
+var hbFroz = availState();
+hbFroz.categories[3].frozen = true;
+t.eq(Quests.alwaysTemplates(hbFroz).length, 0, 'freezing Personal suspends its habits');
+
+t.group('quests: upkeep day tracking');
+var up = penaltyState();
+up.stats.upkeepDays = 0;
+up.daily.quests = [
+  { id: 'h1', categoryId: 'personal', habit: true, done: true,  exp: 20, target: 2, progress: 2, mode: 'count', text: 'Brush your teeth 2 times' },
+  { id: 'h2', categoryId: 'personal', habit: true, done: true,  exp: 15, target: 1, progress: 1, mode: 'count', text: 'Shower' },
+  { id: 'd1', categoryId: 'physical', habit: false, done: false, exp: 60, target: 30, progress: 0, mode: 'time', text: 'Workout', templateId: 'p-workout' }
+];
+Quests.resolveDay(up, '2026-08-13');
+t.eq(up.stats.upkeepDays, 1, 'upkeep counted even though a normal quest was missed');
+
+var up2 = penaltyState();
+up2.stats.upkeepDays = 0;
+up2.daily.quests = [
+  { id: 'h1', categoryId: 'personal', habit: true, done: true,  exp: 20, target: 2, progress: 2, mode: 'count', text: 'Brush' },
+  { id: 'h2', categoryId: 'personal', habit: true, done: false, exp: 15, target: 1, progress: 0, mode: 'count', text: 'Shower', templateId: 'x-shower' }
+];
+Quests.resolveDay(up2, '2026-08-13');
+t.eq(up2.stats.upkeepDays, 0, 'one missed habit means the upkeep day does not count');
+
 t.group('quests: frozen categories');
 var fz = availState();
 fz.categories[1].frozen = true;
@@ -511,6 +572,10 @@ var noPlaceholder = Quests.buildQuest(
   { id: 'ct_x', categoryId: 'mind', text: 'Plan the week', mode: 'count', unit: 'sessions', baseTarget: 2, baseExp: 50, how: 'x' },
   0, 0, '2026-08-14', 0, false);
 t.eq(noPlaceholder.text, 'Plan the week (2 sessions)', 'text without {t} gets the target appended');
+var singleShot = Quests.buildQuest(
+  { id: 'ct_y', categoryId: 'personal', text: 'Shower', mode: 'count', unit: 'times', baseTarget: 1, baseExp: 15, how: 'x' },
+  0, 0, '2026-08-14', 0, false);
+t.eq(singleShot.text, 'Shower', 'a one-off task reads as an instruction, not a count');
 
 t.group('quests: subcategories');
 var sc = withSubs(availState());
@@ -598,9 +663,10 @@ t.eq(Awards.byId('monarch').isTitle, true, 'monarch is equippable');
 
 t.group('store');
 var d = Store.defaults();
-t.eq(d.version, 3, 'defaults carry the schema version');
+t.eq(d.version, 4, 'defaults carry the schema version');
 t.eq(d.categories[0].subs, [], 'categories start with no sections');
-t.eq(d.categories.length, 4, 'four starting categories');
+t.eq(d.categories.length, 3, 'three starting categories');
+t.eq(d.categories.map(function (x) { return x.id; }), ['physical', 'academic', 'personal'], 'mind is no longer a default');
 t.eq(d.categories[0].id, 'physical', 'physical first');
 t.eq(d.categories[0].level, 0, 'categories start at level 0');
 t.eq(d.categories.every(function (x) { return x.level === 0; }), true, 'every category starts at level 0');
@@ -621,7 +687,7 @@ var old = { version: 1, player: { name: 'Hunter' }, categories: [
   { id: 'physical', level: 12, exp: 40 }, { id: 'academic', level: 1, exp: 0 }
 ]};
 var migrated = Store.migrate(old);
-t.eq(migrated.version, 3, 'version bumped all the way to 3');
+t.eq(migrated.version, 4, 'version bumped all the way to 4');
 t.eq(migrated.categories[0].subs, [], 'v3 adds the sections array');
 t.eq(migrated.dayResults, {}, 'v3 adds the day-results map');
 t.eq(migrated.categories[0].level, 11, 'a v1 lv12 becomes v2 lv11, preserving real progress');
@@ -630,17 +696,58 @@ t.eq(migrated.categories[0].exp, 40, 'exp untouched');
 t.eq(migrated.dev.paused, false, 'dev block added');
 t.eq(migrated.customTemplates, [], 'template arrays added');
 t.eq(migrated.categories[0].frozen, false, 'existing saves are not silently frozen');
-t.eq(Store.migrate(Store.defaults()).version, 3, 'migrating a current save is a no-op');
+t.eq(Store.migrate(Store.defaults()).version, 4, 'migrating a current save is a no-op');
 
 var v2 = { version: 2, player: {}, categories: [{ id: 'physical', level: 5, exp: 10, frozen: false }] };
 var v2m = Store.migrate(v2);
-t.eq(v2m.version, 3, 'v2 migrates to v3');
-t.eq(v2m.categories[0].level, 5, 'v2 to v3 does not touch levels');
-t.eq(v2m.categories[0].subs, [], 'v2 to v3 adds sections');
+t.eq(v2m.version, 4, 'v2 migrates forward');
+t.eq(v2m.categories[0].level, 5, 'v2 forward does not touch levels');
+t.eq(v2m.categories[0].subs, [], 'v2 forward adds sections');
+
+t.group('store: retiring Mind');
+var untouched = { version: 3, player: {}, log: [], categories: [
+  { id: 'physical', level: 3, exp: 0, frozen: false, subs: [] },
+  { id: 'mind', level: 0, exp: 0, frozen: false, subs: [] }
+]};
+t.eq(Store.migrate(untouched).categories.map(function (x) { return x.id; }), ['physical'],
+     'an untouched Mind is dropped on migration');
+
+var levelled = { version: 3, player: {}, log: [], categories: [
+  { id: 'physical', level: 3, exp: 0, frozen: false, subs: [] },
+  { id: 'mind', level: 7, exp: 40, frozen: false, subs: [] }
+]};
+t.eq(Store.migrate(levelled).categories.length, 2, 'a levelled Mind is never deleted by a migration');
+t.eq(Store.migrate(levelled).categories[1].level, 7, 'its progress is untouched');
+
+var logged = { version: 3, player: {}, categories: [
+  { id: 'physical', level: 3, exp: 0, frozen: false, subs: [] },
+  { id: 'mind', level: 0, exp: 0, frozen: false, subs: [] }
+], log: [{ categoryId: 'mind', exp: 30 }] };
+t.eq(Store.migrate(logged).categories.length, 2, 'a Mind with log history is kept');
+
+t.group('perks and awards survive a deleted category');
+var noMind = mkState([1, 1, 1, 1]);
+noMind.categories = noMind.categories.filter(function (x) { return x.id !== 'mind'; });
+noMind.unlocked = [];
+noMind.player = { streak: 0 };
+noMind.stats = { daysPerfect: 0, bossesCleared: 0, gatesCleared: 0, sessionsLogged: 0, longestFocusMin: 0, upkeepDays: 0 };
+t.eq(Perks.visibleDefs(noMind).length, Perks.DEFS.length, 'no perk depends on Mind any more');
+t.eq(Perks.streakCap(mkState([25, 1, 1, 1])), 0.65, 'discipline still reachable without Mind');
+t.eq(Perks.monthlyStreakSaves(mkState([1, 1, 1, 25])), 1, 'unbreakable still reachable without Mind');
+t.eq(Awards.visibleDefs(noMind).some(function (x) { return x.needs === 'mind'; }), false, 'no Mind achievement remains');
+
+var ghost = mkState([1, 1, 1, 1]);
+ghost.categories = ghost.categories.filter(function (x) { return x.id !== 'physical'; });
+t.eq(Perks.visibleDefs(ghost).some(function (x) { return x.req.categoryId === 'physical'; }), false,
+     'perks for a removed category are hidden, not left locked');
+t.eq(Awards.visibleDefs(ghost).some(function (x) { return x.needs === 'physical'; }), false,
+     'achievements for a removed category are hidden');
+t.eq(Quests.allTemplates(ghost, 'daily').some(function (x) { return x.categoryId === 'physical'; }), false,
+     'templates for a removed category drop out of the pool');
 
 var round = Store.importJSON(Store.exportJSON(d));
 t.eq(round.ok, true, 'export/import round-trips');
-t.eq(round.state.categories.length, 4, 'round-trip preserves categories');
+t.eq(round.state.categories.length, 3, 'round-trip preserves categories');
 t.eq(Store.importJSON('not json').ok, false, 'malformed json rejected');
 t.eq(Store.importJSON('{"a":1}').ok, false, 'wrong shape rejected');
 

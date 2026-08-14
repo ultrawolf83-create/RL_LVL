@@ -26,6 +26,21 @@ var Quests = (function () {
     { id: 'm-focus',    categoryId: 'mind', text: 'Deep focus block of {t} minutes', mode: 'time', unit: 'min', baseTarget: 25, baseExp: 55,
       how: 'One unbroken block on a single task. Picking up your phone ends the block.' },
 
+    // Upkeep. `always` means these are issued every single day rather than
+    // entering the random draw — a habit you only sometimes get asked about
+    // is not a habit. They are cheap on purpose.
+    { id: 'x-teeth',    categoryId: 'personal', text: 'Brush your teeth {t} times', mode: 'count', unit: 'times', baseTarget: 2, baseExp: 20,
+      how: 'Morning and night, two minutes each. A ten-second rinse does not count.',
+      always: true, pools: ['daily'] },
+    { id: 'x-shower',   categoryId: 'personal', text: 'Shower', mode: 'count', unit: 'times', baseTarget: 1, baseExp: 15,
+      how: 'Once, properly. Counts whenever you take it.',
+      always: true, pools: ['daily'] },
+    { id: 'x-bed',      categoryId: 'personal', text: 'Make your bed', mode: 'count', unit: 'times', baseTarget: 1, baseExp: 12,
+      how: 'Within an hour of getting up. Duvet straight, pillows on.',
+      always: true, pools: ['daily'] },
+    { id: 'x-tidy',     categoryId: 'personal', text: 'Tidy your space for {t} minutes', mode: 'time', unit: 'min', baseTarget: 10, baseExp: 25,
+      how: 'Desk, floor, dishes. Putting things where they live, not deep cleaning.' },
+
     { id: 'x-read',     categoryId: 'personal', text: 'Read {t} pages', mode: 'count', unit: 'pages', baseTarget: 20, baseExp: 50,
       how: 'Pages of an actual book. Articles and feeds do not count.' },
     { id: 'x-notes',    categoryId: 'personal', text: 'Take notes on {t} chapter', mode: 'count', unit: 'chapters', baseTarget: 1, baseExp: 45,
@@ -86,22 +101,31 @@ var Quests = (function () {
     return out;
   }
 
-  // Built-ins plus the player's own templates, minus anything switched off.
+  // Built-ins plus the player's own templates, minus anything switched off,
+  // aimed at a category or section that no longer exists, or frozen.
+  function usable(state, tpl, pool, disabled) {
+    if (disabled.indexOf(tpl.id) !== -1) return false;
+    if (!categoryById(state, tpl.categoryId)) return false;
+    if (pool && tpl.pools && tpl.pools.indexOf(pool) === -1) return false;
+    if (tpl.subId && !subById(state, tpl.categoryId, tpl.subId)) return false;
+    if (tpl.subId && isFrozen(state, tpl.categoryId, tpl.subId)) return false;
+    return true;
+  }
+
   function allTemplates(state, pool) {
     var disabled = (state && state.disabledTemplates) || [];
     var custom = (state && state.customTemplates) || [];
     var out = [], i;
-    for (i = 0; i < TEMPLATES.length; i++) {
-      if (disabled.indexOf(TEMPLATES[i].id) !== -1) continue;
-      out.push(TEMPLATES[i]);
-    }
-    for (i = 0; i < custom.length; i++) {
-      if (disabled.indexOf(custom[i].id) !== -1) continue;
-      if (pool && custom[i].pools && custom[i].pools.indexOf(pool) === -1) continue;
-      // A template aimed at a deleted or frozen subcategory drops out silently.
-      if (custom[i].subId && !subById(state, custom[i].categoryId, custom[i].subId)) continue;
-      if (custom[i].subId && isFrozen(state, custom[i].categoryId, custom[i].subId)) continue;
-      out.push(custom[i]);
+    for (i = 0; i < TEMPLATES.length; i++) if (usable(state, TEMPLATES[i], pool, disabled)) out.push(TEMPLATES[i]);
+    for (i = 0; i < custom.length; i++) if (usable(state, custom[i], pool, disabled)) out.push(custom[i]);
+    return out;
+  }
+
+  // Habits issued unconditionally every day, outside the random draw.
+  function alwaysTemplates(state) {
+    var pool = allTemplates(state, 'daily'), out = [];
+    for (var i = 0; i < pool.length; i++) {
+      if (pool[i].always && !isFrozen(state, pool[i].categoryId, pool[i].subId)) out.push(pool[i]);
     }
     return out;
   }
@@ -110,14 +134,17 @@ var Quests = (function () {
     var baseTarget = weekly ? (tpl.weeklyTarget || tpl.baseTarget * 5) : tpl.baseTarget;
     var baseExp    = weekly ? (tpl.weeklyExp    || tpl.baseExp * 4)    : tpl.baseExp;
     var target = scaleTarget(baseTarget, level);
-    var text = tpl.text.indexOf('{t}') === -1
-      ? tpl.text + ' (' + target + ' ' + (tpl.unit || '') + ')'
-      : tpl.text.replace('{t}', target);
+    // A one-off task reads as an instruction, not a count: "Shower", not
+    // "Shower (1 times)".
+    var text = tpl.text.indexOf('{t}') !== -1 ? tpl.text.replace('{t}', target)
+             : target === 1 ? tpl.text
+             : tpl.text + ' (' + target + ' ' + (tpl.unit || '') + ')';
     return {
       id: 'q_' + dateKey + '_' + tpl.id + '_' + (salt || 0),
       templateId: tpl.id,
       categoryId: tpl.categoryId,
       subId: tpl.subId || null,
+      habit: !!tpl.always,
       text: text,
       how: tpl.how || '',
       target: target,
@@ -131,9 +158,11 @@ var Quests = (function () {
 
   function pick(list, rng) { return list[Math.floor(rng() * list.length)]; }
 
+  // `always` templates never enter the random draw — they are issued directly.
   function templatesFor(state, categoryId, exclude, pool) {
     var pool_ = allTemplates(state, pool), out = [];
     for (var i = 0; i < pool_.length; i++) {
+      if (pool_[i].always) continue;
       if (pool_[i].categoryId === categoryId && exclude.indexOf(pool_[i].id) === -1) out.push(pool_[i]);
     }
     return out;
@@ -142,6 +171,7 @@ var Quests = (function () {
   function unusedTemplates(state, exclude, pool) {
     var pool_ = allTemplates(state, pool), out = [];
     for (var i = 0; i < pool_.length; i++) {
+      if (pool_[i].always) continue;
       if (exclude.indexOf(pool_[i].id) === -1 && !isFrozen(state, pool_[i].categoryId)) out.push(pool_[i]);
     }
     return out;
@@ -153,6 +183,14 @@ var Quests = (function () {
     if (!cats.length) return [];
     var want = Perks.dailyQuestCount(state);
     var used = [], out = [], i;
+
+    var habits = alwaysTemplates(state);
+    for (i = 0; i < habits.length; i++) {
+      used.push(habits[i].id);
+      out.push(buildQuest(habits[i], levelOf(state, habits[i].categoryId),
+                          Perks.questRewardBonus(state, habits[i].categoryId), dateKey, out.length, false));
+    }
+    want += habits.length;
     for (i = 0; i < cats.length && out.length < want; i++) {
       var cid = cats[i].id;
       var tpls = templatesFor(state, cid, used, 'daily');
@@ -244,6 +282,13 @@ var Quests = (function () {
     var quests = state.daily.quests || [];
     var failed = [], losses = [], counted = 0;
     var streakBefore = state.player.streak;
+    var habits = 0, habitsDone = 0;
+    for (var h = 0; h < quests.length; h++) {
+      if (!quests[h].habit) continue;
+      habits++;
+      if (quests[h].done) habitsDone++;
+    }
+    if (habits && habits === habitsDone) state.stats.upkeepDays = (state.stats.upkeepDays || 0) + 1;
     for (var i = 0; i < quests.length; i++) {
       // A category frozen since the roll no longer counts for or against you.
       if (isFrozen(state, quests[i].categoryId, quests[i].subId)) continue;
@@ -438,7 +483,8 @@ var Quests = (function () {
   return {
     TEMPLATES: TEMPLATES, GATE_CHANCE: GATE_CHANCE,
     scaleTarget: scaleTarget, scaleExp: scaleExp, buildQuest: buildQuest,
-    allTemplates: allTemplates, activeCategories: activeCategories, isFrozen: isFrozen,
+    allTemplates: allTemplates, alwaysTemplates: alwaysTemplates,
+    activeCategories: activeCategories, isFrozen: isFrozen,
     subById: subById,
     rollDaily: rollDaily, rollWeekly: rollWeekly, addProgress: addProgress,
     autoAdvance: autoAdvance, rerollQuest: rerollQuest,

@@ -3,7 +3,7 @@ var Store = (function () {
 
   var KEY = 'rl_lvl_save';
   var CORRUPT_KEY = 'rl_lvl_save_corrupt';
-  var VERSION = 3;
+  var VERSION = 4;
 
   var available = (function () {
     try {
@@ -51,17 +51,12 @@ var Store = (function () {
           act('lecture',  'Lecture / class',     'time', 0.6, 'min'),
           act('review',   'Review / flashcards', 'time', 0.9, 'min')
         ], true),
-        cat('mind', 'Mind', 'MND', [
-          act('meditate', 'Meditation',        'time',  1.2, 'min'),
-          act('journal',  'Journaling',        'time',  1.0, 'min'),
-          act('focus',    'Deep focus block',  'time',  1.0, 'min'),
-          act('sleep',    'Slept on schedule', 'count', 40,  'nights')
-        ]),
         cat('personal', 'Personal', 'PSN', [
           act('reading',  'Reading',                'time',  0.9, 'min'),
           act('booknotes','Book notes',             'time',  1.1, 'min'),
           act('pvp',      'Minecraft PvP practice', 'time',  0.7, 'min'),
-          act('pvpwin',   'PvP match won',          'count', 15,  'wins')
+          act('pvpwin',   'PvP match won',          'count', 15,  'wins'),
+          act('upkeep',   'Upkeep / chores',        'time',  0.6, 'min')
         ])
       ],
       calendar: { unableRanges: [], restDaysUsed: [] },
@@ -84,7 +79,7 @@ var Store = (function () {
       disabledTemplates: [],
       lastPenalty: null,
       settings: { sound: true, systemVoice: true },
-      stats: { totalExp: 0, sessionsLogged: 0, bossesCleared: 0, gatesCleared: 0, daysPerfect: 0, longestFocusMin: 0 },
+      stats: { totalExp: 0, sessionsLogged: 0, bossesCleared: 0, gatesCleared: 0, daysPerfect: 0, longestFocusMin: 0, upkeepDays: 0 },
       timer: null
     };
   }
@@ -114,6 +109,23 @@ var Store = (function () {
       }
       obj.dayResults = obj.dayResults || {};
       obj.version = 3;
+    }
+    if (obj.version === 3) {
+      // Mind was retired. Drop it only if it was never used — deleting a
+      // category someone has levelled is their call, not a migration's.
+      var mind = null, k;
+      for (k = 0; k < (obj.categories || []).length; k++) if (obj.categories[k].id === 'mind') mind = obj.categories[k];
+      if (mind && mind.level === 0 && mind.exp === 0 && !(mind.subs || []).length) {
+        var used = false;
+        for (k = 0; k < (obj.log || []).length; k++) if (obj.log[k].categoryId === 'mind') used = true;
+        if (!used) {
+          obj.categories = obj.categories.filter(function (c) { return c.id !== 'mind'; });
+        }
+      }
+      obj.stats = obj.stats || {};
+      if (obj.stats.upkeepDays === undefined) obj.stats.upkeepDays = 0;
+      if (obj.daily) { obj.daily.date = null; obj.daily.quests = []; }
+      obj.version = 4;
     }
     return obj;
   }

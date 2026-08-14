@@ -598,6 +598,67 @@ var App = (function () {
       save(); flush(); paint();
     },
 
+    // Categories and activities ----------------------------------------------
+
+    'cat-add': function () {
+      var name = val('ct-name').trim();
+      if (!name) { UI.toast('Name the category first.', 'bad'); return; }
+      var id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || ('cat' + Date.now().toString(36));
+      for (var i = 0; i < state.categories.length; i++) {
+        if (state.categories[i].id === id) { UI.toast('A category called ' + state.categories[i].name + ' already exists.', 'bad'); return; }
+      }
+      state.categories.push({
+        id: id, name: name, icon: name.slice(0, 3).toUpperCase(), level: 0, exp: 0, frozen: false, subs: [],
+        activities: [
+          { id: 'practice', name: 'Practice', mode: 'time', rate: 1.0, unit: 'min' },
+          { id: 'session',  name: 'Session',  mode: 'count', rate: 30, unit: 'sessions' }
+        ]
+      });
+      say(name + ' registered as an attribute.', 'Added ' + name + '.', 'good');
+      save(); flush(); paint();
+    },
+
+    'cat-remove': function (el) {
+      var id = el.getAttribute('data-id');
+      var cat = categoryById(id);
+      if (!cat) return;
+      if (state.categories.length <= 1) { UI.toast('You need at least one category.', 'bad'); return; }
+      if (!window.confirm('Remove ' + cat.name + '? Its level (' + cat.level + '), EXP, and sections are lost. ' +
+                          'Log history is kept. This cannot be undone.')) return;
+      state.categories = state.categories.filter(function (c) { return c.id !== id; });
+      state.daily.quests = state.daily.quests.filter(function (q) { return q.categoryId !== id; });
+      state.weekly.quests = state.weekly.quests.filter(function (q) { return q.categoryId !== id; });
+      state.customTemplates = (state.customTemplates || []).filter(function (t) { return t.categoryId !== id; });
+      if (state.daily.penaltyQuest && state.daily.penaltyQuest.categoryId === id) state.daily.penaltyQuest = null;
+      if (ctx.logCat === id) ctx.logCat = null;
+      say(cat.name + ' removed from the System.', 'Removed ' + cat.name + '.', '');
+      save(); flush(); paint();
+    },
+
+    'act-add': function (el) {
+      var cid = el.getAttribute('data-cat');
+      var cat = categoryById(cid);
+      if (!cat) return;
+      var name = val('ac-name-' + cid).trim();
+      if (!name) { UI.toast('Name the activity first.', 'bad'); return; }
+      var rate = Number(val('ac-rate-' + cid)) || 1;
+      var mode = val('ac-mode-' + cid);
+      cat.activities.push({
+        id: 'ac_' + Date.now().toString(36), name: name, mode: mode,
+        rate: rate, unit: val('ac-unit-' + cid).trim() || (mode === 'time' ? 'min' : 'x')
+      });
+      save(); flush(); paint();
+    },
+
+    'act-remove': function (el) {
+      var cat = categoryById(el.getAttribute('data-cat'));
+      if (!cat) return;
+      if (cat.activities.length <= 1) { UI.toast('A category needs at least one activity.', 'bad'); return; }
+      var id = el.getAttribute('data-id');
+      cat.activities = cat.activities.filter(function (a) { return a.id !== id; });
+      save(); flush(); paint();
+    },
+
     'tp-cat': function (el) {
       var box = document.getElementById('tp-sub');
       if (box) box.innerHTML = Screens.subOptions(state, el.value);

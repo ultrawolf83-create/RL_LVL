@@ -4,21 +4,25 @@ var Perks = (function () {
   var DEFS = [
     { id: 'conditioning',  name: 'Conditioning',      desc: '+5% Physical EXP',                  req: { type: 'category', categoryId: 'physical', level: 10 } },
     { id: 'iron-will',     name: 'Iron Will',         desc: 'Penalty EXP loss reduced 25%',      req: { type: 'category', categoryId: 'physical', level: 20 } },
+    { id: 'discipline',    name: 'Discipline',        desc: 'Streak bonus cap +50% to +65%',     req: { type: 'category', categoryId: 'physical', level: 25 } },
     { id: 'overdrive',     name: 'Overdrive',         desc: 'Hard intensity 1.4 to 1.55',        req: { type: 'category', categoryId: 'physical', level: 30 } },
     { id: 'retention',     name: 'Retention',         desc: '+5% Academic EXP',                  req: { type: 'category', categoryId: 'academic', level: 10 } },
     { id: 'insight',       name: "Scholar's Insight", desc: 'Daily Academic quest rewards +15%', req: { type: 'category', categoryId: 'academic', level: 20 } },
     { id: 'polymath',      name: 'Polymath',          desc: '+5% EXP to all categories',         req: { type: 'category', categoryId: 'academic', level: 30 } },
-    { id: 'clarity',       name: 'Clarity',           desc: '+5% Mind EXP',                      req: { type: 'category', categoryId: 'mind',     level: 10 } },
-    { id: 'discipline',    name: 'Discipline',        desc: 'Streak bonus cap +50% to +65%',     req: { type: 'category', categoryId: 'mind',     level: 20 } },
-    { id: 'unbreakable',   name: 'Unbreakable',       desc: '1 free streak save per month',      req: { type: 'category', categoryId: 'mind',     level: 30 } },
     { id: 'curiosity',     name: 'Curiosity',         desc: '+5% Personal EXP',                  req: { type: 'category', categoryId: 'personal', level: 10 } },
     { id: 'merchant',      name: 'Merchant',          desc: 'Gold rate 20% to 28%',              req: { type: 'category', categoryId: 'personal', level: 20 } },
+    { id: 'unbreakable',   name: 'Unbreakable',       desc: '1 free streak save per month',      req: { type: 'category', categoryId: 'personal', level: 25 } },
     { id: 'focused-mind',  name: 'Focused Mind',      desc: '+1 daily quest slot',               req: { type: 'category', categoryId: 'personal', level: 30 } },
     { id: 'gatekeeper',    name: 'Gatekeeper',        desc: '+1 free re-roll per week',          req: { type: 'rank', rank: 'C' } },
     { id: 'sovereign',     name: 'Sovereign',         desc: 'Monthly rest days 3 to 4',          req: { type: 'rank', rank: 'A' } }
   ];
 
-  var SELF_BONUS = { physical: 'conditioning', academic: 'retention', mind: 'clarity', personal: 'curiosity' };
+  var SELF_BONUS = { physical: 'conditioning', academic: 'retention', personal: 'curiosity' };
+
+  function hasCategory(state, categoryId) {
+    for (var i = 0; i < state.categories.length; i++) if (state.categories[i].id === categoryId) return true;
+    return false;
+  }
 
   function levelOf(state, categoryId) {
     for (var i = 0; i < state.categories.length; i++) {
@@ -32,15 +36,29 @@ var Perks = (function () {
     return Engine.rankIndex(Engine.rankFor(Engine.totalLevels(state))) >= Engine.rankIndex(req.rank);
   }
 
+  // A perk whose category has been deleted is hidden rather than shown as
+  // permanently locked. Deleting a category should not leave dead entries.
+  function relevant(state, def) {
+    return def.req.type !== 'category' || hasCategory(state, def.req.categoryId);
+  }
+
+  function visibleDefs(state) {
+    var out = [];
+    for (var i = 0; i < DEFS.length; i++) if (relevant(state, DEFS[i])) out.push(DEFS[i]);
+    return out;
+  }
+
   function activePerks(state) {
     var out = [];
-    for (var i = 0; i < DEFS.length; i++) if (met(state, DEFS[i].req)) out.push(DEFS[i]);
+    for (var i = 0; i < DEFS.length; i++) {
+      if (relevant(state, DEFS[i]) && met(state, DEFS[i].req)) out.push(DEFS[i]);
+    }
     return out;
   }
 
   function has(state, id) {
     for (var i = 0; i < DEFS.length; i++) {
-      if (DEFS[i].id === id) return met(state, DEFS[i].req);
+      if (DEFS[i].id === id) return relevant(state, DEFS[i]) && met(state, DEFS[i].req);
     }
     return false;
   }
@@ -58,6 +76,7 @@ var Perks = (function () {
 
   return {
     DEFS: DEFS,
+    visibleDefs: visibleDefs,
     activePerks: activePerks,
     has: has,
     expBonusFor: expBonusFor,

@@ -26,6 +26,21 @@ no penalties, no streak breaks, no gates. Quests still roll and still pay out.
 A gold banner sits on every screen so you never forget it is on. Resume when the
 numbers feel right.
 
+## Categories
+
+Three ship by default: **Physical, Academic, Personal**. Mind was retired — its
+two useful perks were global rather than Mind-specific, so Discipline moved to
+Physical Lv25 and Unbreakable to Personal Lv25 and neither was lost.
+
+Add, remove, and edit categories and their activities in Records → Categories.
+Removing one deletes its level, EXP, and sections; your log history is kept.
+Perks and achievements tied to a removed category disappear rather than sitting
+locked forever, so nothing is left dangling.
+
+Hunter Rank is the sum of category levels, so running three categories instead
+of four means a slower climb to each rank. That is the honest trade for a
+narrower focus.
+
 ## Sections
 
 A category can be split into the things you actually work on — Math and Science
@@ -74,6 +89,12 @@ there is never a question of whether something qualifies. Leaving one unfinished
 costs 25% of its reward, breaks your streak, and issues a penalty quest that
 suspends Gold income until cleared. You never de-level.
 
+**Upkeep habits** — brushing your teeth, showering, and making your bed are
+issued **every single day** rather than entering the random draw. A habit you
+only sometimes get asked about is not a habit. They are cheap (12–20 EXP) and
+cannot be re-rolled, and they sit outside the five drawn quests so they never
+crowd them out. Clear all three every day to work toward the Immaculate title.
+
 **Write your own quests** in Records → Quest templates. Set the text, category,
 target, unit, reward, and whether it appears in the daily pool, the weekly pool,
 or both. You can also switch off any built-in you never want to see. Weekly
@@ -119,13 +140,13 @@ Everything is plain files you can edit.
 | Quest wording, targets, rewards | Records → Quest templates, or `js/quests.js` — `TEMPLATES` |
 | Autosave interval | `js/app.js` — `startAutosave` |
 | Penalty severity, gate odds | `js/quests.js` — `resolveDay`, `GATE_CHANCE` |
-| Categories, activities, EXP rates | `js/state.js` — `defaults()` (or edit in-app) |
+| Categories, activities, EXP rates | Records → Categories, or `js/state.js` — `defaults()` |
 | Achievements | `js/awards.js` — `DEFS` |
 | Colors and layout | `css/system.css` |
 | Screen markup | `js/screens.js` |
 
 ## Tests
 
-Open **`tests.html`** in the same browser. It runs 304 assertions against the
+Open **`tests.html`** in the same browser. It runs 332 assertions against the
 logic modules and prints `PASS n / FAIL n`. Run it after any edit to the files
 above — it will catch a mistuned curve or a broken penalty rule immediately.
