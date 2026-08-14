@@ -99,7 +99,16 @@ var App = (function () {
     if (!levelQueue.length) { paint(); return; }
     var next = levelQueue.shift();
     sfx.levelUp();
-    UI.levelUpOverlay(next.name, next.level, flushLevelUps);
+    if (next.kind === 'lore') UI.loreOverlay(next.entry, flushLevelUps);
+    else if (next.kind === 'tier') UI.tierUpOverlay(next.name, next.tier, flushLevelUps);
+    else UI.levelUpOverlay(next.name, next.level, flushLevelUps);
+  }
+
+  // Records unseal on total level, so a level-up anywhere can surface one.
+  function queueLore(before, after) {
+    if (after <= before) return;
+    var fresh = Lore.newlyUnlocked(before, after);
+    for (var i = 0; i < fresh.length; i++) levelQueue.push({ kind: 'lore', entry: fresh[i] });
   }
 
   // EXP credited to a section also credits its parent category, so a section
@@ -107,19 +116,32 @@ var App = (function () {
   function grantExp(categoryId, amount, subId) {
     var cat = categoryById(categoryId);
     if (!cat || amount <= 0) return;
+    var beforeTotal = Engine.totalLevels(state);
     var res = Engine.awardExp(cat, amount);
     state.stats.totalExp += res.gained;
     var i;
     for (i = 0; i < res.levelsGained.length; i++) {
-      levelQueue.push({ name: cat.name, level: res.levelsGained[i] });
+      levelQueue.push({ kind: 'level', name: cat.name, level: res.levelsGained[i] });
     }
     var sub = Quests.subById(state, categoryId, subId);
     if (sub) {
+      // A tier-scaled section still banks levels internally, but the holder is
+      // shown the community ladder, so announce rungs rather than levels.
+      var tiered = Tiers.isTierScaled(cat);
+      var tierBefore = tiered ? Tiers.indexFor(Engine.totalExp(sub)) : -1;
       var sres = Engine.awardExp(sub, amount);
-      for (i = 0; i < sres.levelsGained.length; i++) {
-        levelQueue.push({ name: cat.name + ' / ' + sub.name, level: sres.levelsGained[i] });
+      if (tiered) {
+        var tierAfter = Tiers.indexFor(Engine.totalExp(sub));
+        for (i = tierBefore + 1; i <= tierAfter; i++) {
+          levelQueue.push({ kind: 'tier', name: cat.name + ' / ' + sub.name, tier: Tiers.TIERS[i] });
+        }
+      } else {
+        for (i = 0; i < sres.levelsGained.length; i++) {
+          levelQueue.push({ kind: 'level', name: cat.name + ' / ' + sub.name, level: sres.levelsGained[i] });
+        }
       }
     }
+    queueLore(beforeTotal, Engine.totalLevels(state));
   }
 
   function goldFor(exp) {
@@ -348,6 +370,15 @@ var App = (function () {
     afterChange();
   }
 
+  function markArchiveRead() {
+    state.lore = state.lore || { read: [] };
+    var open = Lore.unlocked(Engine.totalLevels(state));
+    for (var i = 0; i < open.length; i++) {
+      if (state.lore.read.indexOf(open[i].id) === -1) state.lore.read.push(open[i].id);
+    }
+    save();
+  }
+
   function moveQuest(el, delta) {
     var scope = el.getAttribute('data-scope') || 'daily';
     var list = scope === 'weekly' ? state.weekly.quests : state.daily.quests;
@@ -481,6 +512,15 @@ var App = (function () {
       quest.status = 'abandoned';
       say('Quest abandoned.', 'Quest abandoned.', '');
       save(); paint();
+    },
+
+    'lore-read-all': function () {
+      state.lore = state.lore || { read: [] };
+      var open = Lore.unlocked(Engine.totalLevels(state));
+      for (var i = 0; i < open.length; i++) {
+        if (state.lore.read.indexOf(open[i].id) === -1) state.lore.read.push(open[i].id);
+      }
+      save(); flush(); paint();
     },
 
     'lg-cat': function (el) { ctx.logCat = el.value; paint(); },
@@ -826,7 +866,14 @@ var App = (function () {
   function wire() {
     document.addEventListener('click', function (e) {
       var nav = e.target.closest ? e.target.closest('[data-nav]') : null;
-      if (nav) { screen = nav.getAttribute('data-nav'); paint(); return; }
+      if (nav) {
+        // Leaving the Archive clears the unread markers, so a record stays
+        // flagged for exactly as long as it takes to look at it.
+        if (screen === 'archive' && nav.getAttribute('data-nav') !== 'archive') markArchiveRead();
+        screen = nav.getAttribute('data-nav');
+        paint();
+        return;
+      }
       var el = e.target.closest ? e.target.closest('[data-action]') : null;
       if (!el || el.tagName === 'SELECT' || el.type === 'checkbox') return;
       var fn = ACTIONS[el.getAttribute('data-action')];

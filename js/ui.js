@@ -8,6 +8,7 @@ var UI = (function () {
     { id: 'quests',   label: 'Quests'      },
     { id: 'calendar', label: 'Calendar'    },
     { id: 'journey',  label: 'Main Quests' },
+    { id: 'archive',  label: 'Archive'     },
     { id: 'log',      label: 'Log'         },
     { id: 'shop',     label: 'Shop'        },
     { id: 'records',  label: 'Records'     }
@@ -68,6 +69,13 @@ var UI = (function () {
         for (var m = 0; m < state.mainQuests.length; m++) if (state.mainQuests[m].status === 'active') active++;
         if (active) badge = '<span class="rail-badge dim">' + active + '</span>';
       }
+      if (sc.id === 'archive') {
+        var open = Lore.unlocked(Engine.totalLevels(state));
+        var seen = (state.lore && state.lore.read) || [];
+        var unread = 0;
+        for (var L = 0; L < open.length; L++) if (seen.indexOf(open[L].id) === -1) unread++;
+        if (unread) badge = '<span class="rail-badge">' + unread + '</span>';
+      }
       html += '<button class="rail-item' + (sc.id === current ? ' active' : '') + '" data-nav="' + sc.id + '">' +
               '<span>' + sc.label + '</span>' + badge + '</button>';
     }
@@ -81,6 +89,7 @@ var UI = (function () {
     var html;
     if (screen === 'quests') html = Screens.quests(state);
     else if (screen === 'calendar') html = Screens.calendar(state, ctx);
+    else if (screen === 'archive') html = Screens.archive(state);
     else if (screen === 'journey') html = Screens.journey(state);
     else if (screen === 'log') html = Screens.log(state, ctx);
     else if (screen === 'shop') html = Screens.shop(state);
@@ -107,27 +116,57 @@ var UI = (function () {
     setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 5200);
   }
 
-  function levelUpOverlay(label, level, onDone) {
+  function showOverlay(html, opts, onDone) {
     var ov = document.getElementById('overlay');
-    ov.innerHTML = '<div class="levelup"><div class="lu-rule"></div>' +
-      '<div class="lu-title">LEVEL UP</div>' +
-      '<div class="lu-sub">' + escape(label) + ' reached LV ' + level + '</div>' +
-      '<div class="lu-hint">click to continue</div></div>';
+    ov.innerHTML = html;
     ov.hidden = false;
+    ov.className = opts.cls || '';
     var closed = false;
     function close() {
       if (closed) return;
       closed = true;
       ov.hidden = true;
+      ov.className = '';
       ov.onclick = null;
       if (onDone) onDone();
     }
     ov.onclick = close;
-    setTimeout(close, 2500);
+    if (opts.autoClose) setTimeout(close, opts.autoClose);
+    return close;
+  }
+
+  function levelUpOverlay(label, level, onDone) {
+    showOverlay('<div class="levelup"><div class="lu-rule"></div>' +
+      '<div class="lu-title">LEVEL UP</div>' +
+      '<div class="lu-sub">' + escape(label) + ' reached LV ' + level + '</div>' +
+      '<div class="lu-hint">click to continue</div></div>',
+      { autoClose: 2500 }, onDone);
+  }
+
+  function tierUpOverlay(label, tier, onDone) {
+    showOverlay('<div class="levelup"><div class="lu-rule"></div>' +
+      '<div class="lu-title tier">' + escape(tier.label) + '</div>' +
+      '<div class="lu-sub">' + escape(label) + ' reached ' + escape(tier.name) + '</div>' +
+      '<div class="lu-hint">click to continue</div></div>',
+      { autoClose: 3000 }, onDone);
+  }
+
+  // The lore reveal does not auto-close. It is the payoff for a level-up and
+  // is worth actually reading.
+  function loreOverlay(entry, onDone) {
+    showOverlay('<div class="lore-reveal">' +
+      '<div class="lr-rule"></div>' +
+      '<div class="lr-kicker">record recovered</div>' +
+      '<div class="lr-no">RECORD ' + Lore.pad(entry.id) + ' &middot; ' + escape(entry.kind) + '</div>' +
+      '<div class="lr-title">' + escape(entry.title) + '</div>' +
+      '<pre class="lr-body">' + escape(entry.body) + '</pre>' +
+      '<div class="lu-hint">click anywhere to close</div></div>',
+      { cls: 'wide' }, onDone);
   }
 
   return {
     SCREENS: SCREENS, escape: escape, num: num, panel: panel, catName: catName,
-    render: render, renderRail: renderRail, toast: toast, levelUpOverlay: levelUpOverlay
+    render: render, renderRail: renderRail, toast: toast,
+    levelUpOverlay: levelUpOverlay, tierUpOverlay: tierUpOverlay, loreOverlay: loreOverlay
   };
 })();

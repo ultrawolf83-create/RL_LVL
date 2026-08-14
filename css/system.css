@@ -252,6 +252,96 @@ body {
 .sub.frozen .bar-fill { background: #35566b; box-shadow: none; }
 .sub.frozen .sub-name, .sub.frozen .sub-lv { color: #5f7d95; }
 
+/* Tier ladder -------------------------------------------------------------- */
+
+.tier-badge {
+  display: inline-block; margin-left: 7px;
+  padding: 1px 7px; font-size: 10px; font-weight: 700;
+  letter-spacing: 1.4px; border: 1px solid currentColor;
+  border-radius: 2px; vertical-align: 1px;
+}
+/* Cool at the bottom of the ladder, hot at the top. */
+.tier-badge.t0, .tier-badge.t1, .tier-badge.t2    { color: #6f93b3; }
+.tier-badge.t3, .tier-badge.t4, .tier-badge.t5    { color: #4fd6a8; }
+.tier-badge.t6, .tier-badge.t7, .tier-badge.t8    { color: #7fd8ee; }
+.tier-badge.t9, .tier-badge.t10                   { color: #a58cf0; }
+.tier-badge.t11                                   { color: var(--gold); }
+.tier-badge.t12 {
+  color: #ff8a5c; border-color: #ff8a5c;
+  box-shadow: 0 0 14px -4px #ff8a5c;
+}
+
+.sub.tiered .bar.mini .bar-fill { background: linear-gradient(90deg, #6b4fb0, #a58cf0); }
+
+/* Archive ------------------------------------------------------------------ */
+
+.records { margin-top: 6px; }
+
+.rec {
+  border: 1px solid var(--line-soft);
+  border-left: 2px solid var(--accent-dim);
+  background: linear-gradient(160deg, #08182a, #050f1b);
+  padding: 13px 16px; margin-bottom: 11px;
+}
+.rec.unread { border-left-color: var(--danger); }
+
+.rec-sealed-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 6px 2px; border-bottom: 1px solid var(--line-soft);
+  font-size: 9.5px; letter-spacing: 1.6px; text-transform: uppercase;
+}
+.rec-sealed-row:last-child { border-bottom: 0; }
+.rec-sealed-row .rec-no { color: #2f5677; font-weight: 700; flex: none; }
+.rec-redact { flex: 1; color: #14304a; letter-spacing: -1px; overflow: hidden; white-space: nowrap; }
+.rec-sealed-row .rec-seal { color: var(--muted); flex: none; }
+
+.rec-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  gap: 12px; flex-wrap: wrap;
+  font-size: 9px; letter-spacing: 1.8px; text-transform: uppercase;
+}
+.rec-no { color: var(--accent); font-weight: 700; }
+.rec-kind, .rec-seal { color: var(--muted); }
+
+.rec-title {
+  font-size: 15px; color: var(--text); letter-spacing: .6px;
+  margin: 7px 0 0;
+}
+.rec.sealed .rec-title { color: #24445f; letter-spacing: 3px; }
+
+.rec-body {
+  margin: 12px 0 0; padding: 0;
+  font: inherit; font-size: 12.5px; line-height: 1.75;
+  color: var(--text-2); white-space: pre-wrap; word-wrap: break-word;
+}
+
+/* Lore reveal -------------------------------------------------------------- */
+
+#overlay.wide { align-items: start; padding: 5vh 16px; overflow-y: auto; }
+
+.lore-reveal {
+  max-width: 620px; width: 100%;
+  border: 1px solid var(--line); border-top: 2px solid var(--accent);
+  background: linear-gradient(160deg, #08182a, #04101c);
+  padding: 26px 28px 22px;
+  animation: pop .5s cubic-bezier(.16,1,.3,1);
+  cursor: default;
+}
+.lr-rule { width: 130px; height: 1px; background: linear-gradient(90deg, var(--accent), transparent); margin-bottom: 18px; }
+.lr-kicker {
+  font-size: 9px; letter-spacing: 4px; text-transform: uppercase;
+  color: var(--danger); margin-bottom: 14px;
+}
+.lr-no { font-size: 9.5px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); }
+.lr-title { font-size: 20px; color: #fff; letter-spacing: .8px; margin: 6px 0 16px; }
+.lr-body {
+  margin: 0; padding: 0; font: inherit; font-size: 13px; line-height: 1.8;
+  color: var(--text-2); white-space: pre-wrap; word-wrap: break-word;
+}
+.lore-reveal .lu-hint { text-align: left; margin-top: 22px; }
+
+.levelup .lu-title.tier { letter-spacing: 6px; color: #a58cf0; text-shadow: 0 0 34px rgba(165,140,240,.5); }
+
 /* Quests ------------------------------------------------------------------- */
 
 .quest {

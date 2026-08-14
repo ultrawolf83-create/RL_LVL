@@ -76,19 +76,32 @@ var Screens = (function () {
           }
           html += '<div class="balance" aria-hidden="true">' + seg + '</div><div class="balance-key">' + key + '</div>';
         }
+        var tiered = Tiers.isTierScaled(c);
         html += '<div class="subs">';
         for (var s = 0; s < subs.length; s++) {
           var sb = subs[s], sfroz = sb.frozen || c.frozen;
-          html += '<div class="sub' + (sfroz ? ' frozen' : '') + '">' +
-            '<div class="sub-top"><span class="sub-name">' + esc(sb.name) +
-              '<span class="sub-lv">LV ' + sb.level + '</span>' +
+          var badge, meter, right;
+          if (tiered) {
+            var tp = Tiers.progress(Engine.totalExp(sb));
+            badge = '<span class="tier-badge t' + Tiers.indexFor(Engine.totalExp(sb)) + '">' + tp.tier.label + '</span>';
+            meter = tp.pct;
+            right = tp.next
+              ? num(tp.into) + ' / ' + num(tp.need) + ' to ' + tp.next.label
+              : 'ladder complete';
+          } else {
+            badge = '<span class="sub-lv">LV ' + sb.level + '</span>';
+            meter = Engine.progressPct(sb);
+            right = num(sb.exp) + ' / ' + num(Engine.expToNext(sb.level));
+          }
+          html += '<div class="sub' + (sfroz ? ' frozen' : '') + (tiered ? ' tiered' : '') + '">' +
+            '<div class="sub-top"><span class="sub-name">' + esc(sb.name) + badge +
               (sb.frozen ? ' <span class="chip frost">Frozen</span>' : '') + '</span>' +
-            '<span class="sub-exp">' + num(sb.exp) + ' / ' + num(Engine.expToNext(sb.level)) +
+            '<span class="sub-exp">' + right +
               '<button class="btn btn-sm btn-icon" data-action="sub-freeze" data-cat="' + esc(c.id) + '" data-id="' + esc(sb.id) + '" title="' +
               (sb.frozen ? 'Unfreeze' : 'Freeze') + '">' + (sb.frozen ? '&#9832;' : '&#10052;') + '</button>' +
               '<button class="btn btn-sm btn-icon btn-danger" data-action="sub-remove" data-cat="' + esc(c.id) + '" data-id="' + esc(sb.id) + '" title="Delete">&times;</button>' +
             '</span></div>' +
-            '<div class="bar mini"><div class="bar-fill" style="width:' + Engine.progressPct(sb).toFixed(1) + '%"></div></div>' +
+            '<div class="bar mini"><div class="bar-fill" style="width:' + meter.toFixed(1) + '%"></div></div>' +
           '</div>';
         }
         html += '</div>';
@@ -377,6 +390,55 @@ var Screens = (function () {
     return out;
   }
 
+  // Archive ------------------------------------------------------------------
+
+  function archive(state) {
+    var total = Engine.totalLevels(state);
+    var read = (state.lore && state.lore.read) || [];
+    var open = Lore.unlocked(total);
+    var next = Lore.nextSealed(total);
+
+    // Recovered records first, newest at the top. Sealed ones are listed
+    // compactly underneath so they read as a horizon, not as clutter.
+    var body = '', i, e;
+    for (i = open.length - 1; i >= 0; i--) {
+      e = open[i];
+      var unread = read.indexOf(e.id) === -1;
+      body += '<div class="rec' + (unread ? ' unread' : '') + '">' +
+        '<div class="rec-head"><span class="rec-no">RECORD ' + Lore.pad(e.id) + '</span>' +
+        '<span class="rec-kind">' + esc(e.kind) + (unread ? ' &middot; <span class="danger">new</span>' : '') + '</span></div>' +
+        '<div class="rec-title">' + esc(e.title) + '</div>' +
+        '<pre class="rec-body">' + esc(e.body) + '</pre></div>';
+    }
+    if (!open.length) {
+      body = '<div class="empty">Nothing recovered yet. The first record unseals on your first level-up.</div>';
+    }
+
+    var sealedRows = '';
+    for (i = 0; i < Lore.ENTRIES.length; i++) {
+      e = Lore.ENTRIES[i];
+      if (total >= e.at) continue;
+      sealedRows += '<div class="rec-sealed-row"><span class="rec-no">RECORD ' + Lore.pad(e.id) + '</span>' +
+        '<span class="rec-redact">&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;&#9608;</span>' +
+        '<span class="rec-seal">total level ' + e.at + '</span></div>';
+    }
+
+    var out = panel('The Threshold Program', open.length + ' of ' + Lore.ENTRIES.length + ' recovered',
+      '<p class="hint">Fragments recovered from the instrument. They unseal as your total level rises &mdash; ' +
+      'currently <span class="frost">' + total + '</span>.' +
+      (next ? ' The next is sealed until <span class="frost">' + next.at + '</span>.' : ' Nothing remains sealed.') +
+      '</p>' +
+      (read.length < open.length
+        ? '<button class="btn btn-sm" data-action="lore-read-all">Mark all read</button>'
+        : '') +
+      '<div class="records">' + body + '</div>');
+
+    if (sealedRows) {
+      out += panel('Sealed', (Lore.ENTRIES.length - open.length) + ' remaining', sealedRows);
+    }
+    return out;
+  }
+
   // Main quests --------------------------------------------------------------
 
   function journey(state) {
@@ -658,7 +720,7 @@ var Screens = (function () {
   }
 
   return {
-    bind: bind, status: status, quests: quests, calendar: calendar,
+    bind: bind, status: status, quests: quests, calendar: calendar, archive: archive,
     journey: journey, log: log, shop: shop, records: records,
     categoryOptions: categoryOptions, subOptions: subOptions, activityOptions: activityOptions
   };

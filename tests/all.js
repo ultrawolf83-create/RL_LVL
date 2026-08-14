@@ -116,6 +116,84 @@ var skew = Engine.balance({ level: 0, exp: 10, subs: [{ id: 'a', name: 'A', leve
 t.eq(skew.other.exp, 0, 'no negative remainder');
 t.eq(skew.parts[0].pct <= 100, true, 'section share is clamped to the bar');
 
+// Tier ladder ---------------------------------------------------------------
+
+t.group('tiers: the ladder');
+t.eq(Tiers.TIERS.map(function (x) { return x.label; }),
+     ['LT5','MT5','HT5','LT4','MT4','HT4','LT3','MT3','HT3','LT2','HT2','LT1','HT1'],
+     'the ladder matches the community order');
+t.eq(Tiers.TIERS.length, 13, 'thirteen rungs');
+t.eq(Tiers.TIERS.filter(function (x) { return /^MT[12]$/.test(x.label); }).length, 0,
+     'tiers 2 and 1 have no mid rung, as in the community convention');
+
+var mins = Tiers.TIERS.map(function (x) { return x.min; });
+var ascending = true;
+for (var ti = 1; ti < mins.length; ti++) if (mins[ti] <= mins[ti - 1]) ascending = false;
+t.eq(ascending, true, 'thresholds strictly increase');
+t.eq(mins[0], 0, 'the ladder starts at zero');
+
+t.eq(Tiers.tierFor(0).label, 'LT5', 'a fresh section is LT5');
+t.eq(Tiers.tierFor(399).label, 'LT5', 'just under the line');
+t.eq(Tiers.tierFor(400).label, 'MT5', 'exactly on the line promotes');
+t.eq(Tiers.tierFor(1500).label, 'HT5', 'mid-band');
+t.eq(Tiers.tierFor(80000).label, 'HT1', 'the top rung');
+t.eq(Tiers.tierFor(999999).label, 'HT1', 'beyond the top stays at the top');
+t.eq(Tiers.indexFor(0), 0, 'index at the bottom');
+t.eq(Tiers.indexFor(80000), 12, 'index at the top');
+
+var tp = Tiers.progress(700);
+t.eq(tp.tier.label, 'MT5', 'progress reports the current rung');
+t.eq(tp.next.label, 'HT5', 'and the next one');
+t.eq(tp.into, 300, 'exp into the current rung');
+t.eq(tp.need, 600, 'exp the rung spans');
+t.eq(Math.round(tp.pct), 50, 'halfway up');
+t.eq(Tiers.progress(0).pct, 0, 'a fresh section shows an empty bar');
+// Not named `top`: that is a read-only global in browsers and the assignment
+// silently does nothing.
+var topRung = Tiers.progress(90000);
+t.eq(topRung.next, null, 'nothing above HT1');
+t.eq(topRung.pct, 100, 'the top rung reads full, not empty');
+
+t.eq(Tiers.isTierScaled({ scale: 'tier' }), true, 'tier scale detected');
+t.eq(Tiers.isTierScaled({ scale: 'level' }), false, 'level scale is not tiered');
+t.eq(Tiers.isTierScaled({}), false, 'a category with no scale is not tiered');
+t.eq(Tiers.isTierScaled(null), false, 'null is not tiered');
+
+// Lore ----------------------------------------------------------------------
+
+t.group('lore: the archive');
+t.eq(Lore.ENTRIES.length, 24, 'twenty-four records');
+var loreIds = Lore.ENTRIES.map(function (x) { return x.id; });
+var idsSequential = true, gatesAscending = true;
+for (var li = 1; li < Lore.ENTRIES.length; li++) {
+  if (loreIds[li] !== loreIds[li - 1] + 1) idsSequential = false;
+  if (Lore.ENTRIES[li].at <= Lore.ENTRIES[li - 1].at) gatesAscending = false;
+}
+t.eq(idsSequential, true, 'record ids run 1..24 without gaps');
+t.eq(gatesAscending, true, 'unlock thresholds strictly increase');
+t.eq(Lore.ENTRIES.every(function (x) { return x.title && x.kind && x.body.length > 200; }), true,
+     'every record has a title, a kind, and real body text');
+
+t.eq(Lore.unlocked(0).length, 0, 'nothing is readable before the first level');
+t.eq(Lore.unlocked(1).length, 1, 'the first record lands on the first level-up');
+t.eq(Lore.unlocked(4).map(function (x) { return x.id; }), [1, 2, 3, 4],
+     'the opening four arrive one per level');
+t.eq(Lore.unlocked(9999).length, 24, 'everything unseals eventually');
+
+t.eq(Lore.newlyUnlocked(3, 4).map(function (x) { return x.id; }), [4], 'crossing one threshold yields one record');
+t.eq(Lore.newlyUnlocked(4, 4).length, 0, 'standing still yields nothing');
+t.eq(Lore.newlyUnlocked(0, 6).map(function (x) { return x.id; }), [1, 2, 3, 4, 5],
+     'a multi-level jump yields every record it passed');
+t.eq(Lore.newlyUnlocked(6, 0).length, 0, 'going backwards yields nothing');
+
+t.eq(Lore.nextSealed(0).id, 1, 'next sealed from zero');
+t.eq(Lore.nextSealed(4).id, 5, 'next sealed mid-run');
+t.eq(Lore.nextSealed(9999), null, 'nothing sealed at the end');
+t.eq(Lore.byId(17).title, 'The second paper', 'lookup by id');
+t.eq(Lore.byId(999), null, 'unknown id is null');
+t.eq(Lore.pad(1), '001', 'record numbers pad to three digits');
+t.eq(Lore.pad(24), '024', 'and stay padded');
+
 t.group('engine: multipliers and rank');
 t.eq(Engine.streakBonus(0), 1, 'streak 0 is neutral');
 t.eq(Engine.streakBonus(4), 1.2, 'streak 4 is +20%');
@@ -768,11 +846,14 @@ t.eq(Awards.byId('monarch').isTitle, true, 'monarch is equippable');
 
 t.group('store');
 var d = Store.defaults();
-t.eq(d.version, 5, 'defaults carry the schema version');
+t.eq(d.version, 6, 'defaults carry the schema version');
 t.eq(d.categories[0].subs, [], 'categories start with no sections');
 t.eq(d.categories.length, 4, 'four starting attributes');
 t.eq(d.categories.map(function (x) { return x.id; }), ['physical', 'academic', 'personal', 'mcpvp'], 'minecraft pvp ships as its own attribute');
 t.eq(d.categories[3].activities.length, 5, 'minecraft pvp has its own activities');
+t.eq(d.categories[3].scale, 'tier', 'minecraft pvp sections use the tier ladder');
+t.eq(d.categories[0].scale, 'level', 'other attributes use numeric levels');
+t.eq(d.lore.read, [], 'no records marked read on a fresh save');
 t.eq(d.categories[2].activities.some(function (x) { return /pvp/i.test(x.name); }), false, 'pvp activities left Personal');
 t.eq(d.categories[0].id, 'physical', 'physical first');
 t.eq(d.categories[0].level, 0, 'categories start at level 0');
@@ -794,7 +875,8 @@ var old = { version: 1, player: { name: 'Hunter' }, categories: [
   { id: 'physical', level: 12, exp: 40 }, { id: 'academic', level: 1, exp: 0 }
 ]};
 var migrated = Store.migrate(old);
-t.eq(migrated.version, 5, 'version bumped all the way to 5');
+t.eq(migrated.version, 6, 'version bumped all the way to 6');
+t.eq(migrated.categories[0].scale, 'level', 'v6 gives old categories a scale');
 t.eq(migrated.categories[0].subs, [], 'v3 adds the sections array');
 t.eq(migrated.dayResults, {}, 'v3 adds the day-results map');
 t.eq(migrated.categories[0].level, 11, 'a v1 lv12 becomes v2 lv11, preserving real progress');
@@ -803,13 +885,15 @@ t.eq(migrated.categories[0].exp, 40, 'exp untouched');
 t.eq(migrated.dev.paused, false, 'dev block added');
 t.eq(migrated.customTemplates, [], 'template arrays added');
 t.eq(migrated.categories[0].frozen, false, 'existing saves are not silently frozen');
-t.eq(Store.migrate(Store.defaults()).version, 5, 'migrating a current save is a no-op');
+t.eq(Store.migrate(Store.defaults()).version, 6, 'migrating a current save is a no-op');
 t.eq(Store.migrate(Store.defaults()).categories.length, 4, 'a no-op migration does not duplicate the pvp attribute');
 t.eq(migrated.categories.some(function (x) { return x.id === 'mcpvp'; }), true, 'v5 adds the Minecraft PvP attribute');
 
 var v2 = { version: 2, player: {}, categories: [{ id: 'physical', level: 5, exp: 10, frozen: false }] };
 var v2m = Store.migrate(v2);
-t.eq(v2m.version, 5, 'v2 migrates forward');
+t.eq(v2m.version, 6, 'v2 migrates forward');
+t.eq(v2m.categories.filter(function (x) { return x.id === 'mcpvp'; })[0].scale, 'tier',
+     'a save migrated from v2 still gets the tier ladder on Minecraft PvP');
 t.eq(v2m.categories[0].level, 5, 'v2 forward does not touch levels');
 t.eq(v2m.categories[0].subs, [], 'v2 forward adds sections');
 

@@ -69,6 +69,35 @@ never inflate your rank.
 Sections can be frozen individually, and a frozen parent freezes all of its
 sections. Point a custom quest template at a section to make it a section quest.
 
+## The Threshold Program
+
+There is a story buried in this thing, and it does not come out willingly.
+
+**Records** unseal as your **total level** rises — the first on your very first
+level-up, then steadily further apart, twenty-four in all. When one unseals it
+interrupts you and you read it, then it lives in the **Archive** screen.
+
+They are written as recovered fragments: session logs, notes from an institute
+that no longer exists, pages from the holder who used this before you. Each one
+answers a question you had and hands you two you didn't.
+
+There is no ending. That is deliberate, and record 024 says so.
+
+## The tier ladder
+
+Sections under **Minecraft PvP** do not use numeric levels. They use the
+community ladder:
+
+`LT5 · MT5 · HT5 · LT4 · MT4 · HT4 · LT3 · MT3 · HT3 · LT2 · HT2 · LT1 · HT1`
+
+Thirteen rungs, and note that tiers 2 and 1 have no mid rung — that is the
+community's convention, not an oversight. Climbing is deliberately brutal at the
+top: LT5 to HT5 is 1,000 EXP, HT2 to LT1 is 17,000, and HT1 sits at 80,000.
+
+The attribute itself still uses numeric levels, because Hunter Rank and the
+perks are built on them. Only its sections are tiered. Any attribute can be
+switched to the ladder by setting `scale: 'tier'` in `js/state.js`.
+
 ## Calendar
 
 Its own screen. Every day is coloured by what happened: green for all quests
@@ -168,12 +197,14 @@ Everything is plain files you can edit.
 | Penalty severity, gate odds | `js/quests.js` — `resolveDay`, `GATE_CHANCE` |
 | Categories, activities, EXP rates | Records → Categories, or `js/state.js` — `defaults()` |
 | Achievements | `js/awards.js` — `DEFS` |
+| The lore, and when it unseals | `js/lore.js` — `ENTRIES`, the `at` field |
+| Tier names and thresholds | `js/tiers.js` — `TIERS` |
 | Colors and layout | `css/system.css` |
 | Screen markup | `js/screens.js` |
 
 ## Tests
 
-Open **`tests.html`** in the same browser. It runs 371 assertions against the
+Open **`tests.html`** in the same browser. It runs 435 assertions against the
 logic modules and prints `PASS n / FAIL n`. Run it after any edit to the files
 above — it will catch a mistuned curve or a broken penalty rule immediately.
 

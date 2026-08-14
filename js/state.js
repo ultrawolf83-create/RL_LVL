@@ -3,7 +3,7 @@ var Store = (function () {
 
   var KEY = 'rl_lvl_save';
   var CORRUPT_KEY = 'rl_lvl_save_corrupt';
-  var VERSION = 5;
+  var VERSION = 6;
 
   var available = (function () {
     try {
@@ -14,9 +14,9 @@ var Store = (function () {
     } catch (e) { return false; }
   })();
 
-  function cat(id, name, icon, activities, frozen) {
+  function cat(id, name, icon, activities, frozen, scale) {
     return { id: id, name: name, icon: icon, level: 0, exp: 0, frozen: !!frozen,
-             activities: activities, subs: [] };
+             scale: scale || 'level', activities: activities, subs: [] };
   }
 
   function act(id, name, mode, rate, unit) {
@@ -56,13 +56,15 @@ var Store = (function () {
           act('booknotes','Book notes',      'time', 1.1, 'min'),
           act('upkeep',   'Upkeep / chores', 'time', 0.6, 'min')
         ]),
+        // scale 'tier': its sections use the community tier ladder
+        // (LT5 through HT1) instead of numeric levels.
         cat('mcpvp', 'Minecraft PvP', 'PVP', [
           act('pvp-match',  'Ranked match played', 'count', 12,  'matches'),
           act('pvp-win',    'Match won',           'count', 25,  'wins'),
           act('pvp-train',  'Practice / training', 'time',  0.9, 'min'),
           act('pvp-aim',    'Aim training',        'time',  1.0, 'min'),
           act('pvp-review', 'VOD review',          'time',  0.9, 'min')
-        ])
+        ], false, 'tier')
       ],
       calendar: { unableRanges: [], restDaysUsed: [] },
       daily: { date: null, quests: [], penaltyQuest: null },
@@ -83,6 +85,7 @@ var Store = (function () {
       customTemplates: [],
       disabledTemplates: [],
       lastPenalty: null,
+      lore: { read: [] },
       ui: { collapsed: {}, questSort: 'custom' },
       settings: { sound: true, systemVoice: true },
       stats: { totalExp: 0, sessionsLogged: 0, bossesCleared: 0, gatesCleared: 0, daysPerfect: 0, longestFocusMin: 0, upkeepDays: 0 },
@@ -154,6 +157,14 @@ var Store = (function () {
       if (obj.daily) { obj.daily.date = null; obj.daily.quests = []; }
       if (obj.weekly) { obj.weekly.weekKey = null; obj.weekly.quests = []; }
       obj.version = 5;
+    }
+    if (obj.version === 5) {
+      for (var t = 0; t < (obj.categories || []).length; t++) {
+        if (obj.categories[t].scale) continue;
+        obj.categories[t].scale = obj.categories[t].id === 'mcpvp' ? 'tier' : 'level';
+      }
+      obj.lore = obj.lore || { read: [] };
+      obj.version = 6;
     }
     return obj;
   }
