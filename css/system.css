@@ -280,6 +280,23 @@ select.tier-pick {
 }
 select.tier-pick:hover { border-color: var(--frost); }
 
+input.tr-input {
+  width: 48px; padding: 1px 4px; font-size: 10px;
+  text-align: center; letter-spacing: .5px;
+  color: var(--accent-bright); border-color: var(--accent-dim);
+  background: rgba(63,157,245,.06);
+}
+input.tr-input::-webkit-outer-spin-button,
+input.tr-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input.tr-input { -moz-appearance: textfield; }
+
+.tr-read { color: var(--accent-bright); letter-spacing: 1.2px; }
+
+.cat-note {
+  margin: 6px 0 0 14px; font-size: 9.5px; letter-spacing: 1px;
+  color: var(--muted); text-transform: uppercase;
+}
+
 /* Archive ------------------------------------------------------------------ */
 
 .records { margin-top: 6px; }

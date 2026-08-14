@@ -132,27 +132,25 @@ for (var ti = 1; ti < mins.length; ti++) if (mins[ti] <= mins[ti - 1]) ascending
 t.eq(ascending, true, 'thresholds strictly increase');
 t.eq(mins[0], 0, 'the ladder starts at zero');
 
-t.eq(Tiers.tierFor(0).label, 'LT5', 'a fresh section is LT5');
-t.eq(Tiers.tierFor(399).label, 'LT5', 'just under the line');
-t.eq(Tiers.tierFor(400).label, 'MT5', 'exactly on the line promotes');
-t.eq(Tiers.tierFor(1500).label, 'HT5', 'mid-band');
-t.eq(Tiers.tierFor(80000).label, 'HT1', 'the top rung');
-t.eq(Tiers.tierFor(999999).label, 'HT1', 'beyond the top stays at the top');
-t.eq(Tiers.indexFor(0), 0, 'index at the bottom');
-t.eq(Tiers.indexFor(80000), 12, 'index at the top');
+t.eq(Tiers.rankOf(Tiers.byId('lt5')), 0, 'rank at the bottom');
+t.eq(Tiers.rankOf(Tiers.byId('ht1')), 12, 'rank at the top');
+t.eq(Tiers.rankOf(Tiers.byId('lt3')) > Tiers.rankOf(Tiers.byId('ht4')), true, 'LT3 outranks HT4');
 
-var tp = Tiers.progress(700);
-t.eq(tp.tier.label, 'MT5', 'progress reports the current rung');
-t.eq(tp.next.label, 'HT5', 'and the next one');
-t.eq(tp.into, 300, 'exp into the current rung');
-t.eq(tp.need, 600, 'exp the rung spans');
-t.eq(Math.round(tp.pct), 50, 'halfway up');
-t.eq(Tiers.progress(0).pct, 0, 'a fresh section shows an empty bar');
-// Not named `top`: that is a read-only global in browsers and the assignment
-// silently does nothing.
-var topRung = Tiers.progress(90000);
-t.eq(topRung.next, null, 'nothing above HT1');
-t.eq(topRung.pct, 100, 'the top rung reads full, not empty');
+t.group('tiers: TR');
+t.eq(Tiers.clampTr(50), 50, 'a normal TR passes through');
+t.eq(Tiers.clampTr(0), 1, 'TR floors at 1');
+t.eq(Tiers.clampTr(-40), 1, 'negatives floor at 1');
+t.eq(Tiers.clampTr(101), 100, 'TR caps at 100');
+t.eq(Tiers.clampTr(62.6), 63, 'TR rounds');
+t.eq(Tiers.clampTr('77'), 77, 'a string from an input is coerced');
+t.eq(Tiers.clampTr('abc'), 1, 'garbage falls back to 1');
+t.eq(Tiers.clampTr(undefined), 1, 'undefined falls back to 1');
+
+var trSec = Tiers.newSection('s', 'Crystal', 'ht4', 62);
+t.eq(trSec.tr, 62, 'a new section keeps the TR it was given');
+t.eq(Tiers.setTr(trSec, 900), 100, 'setTr clamps');
+t.eq(trSec.tr, 100, 'and writes it back');
+t.eq(Tiers.newSection('s', 'x', 'lt5').tr, 50, 'TR defaults to 50');
 
 t.eq(Tiers.isTierScaled({ scale: 'tier' }), true, 'tier scale detected');
 t.eq(Tiers.isTierScaled({ scale: 'level' }), false, 'level scale is not tiered');
@@ -161,47 +159,49 @@ t.eq(Tiers.isTierScaled(null), false, 'null is not tiered');
 t.eq(Tiers.byId('ht4').label, 'HT4', 'tier lookup by id');
 t.eq(Tiers.byId('nope'), null, 'unknown tier id is null');
 
-t.group('tiers: declaring your tier');
-// Every rung must be reachable exactly, with no rounding drift.
-var exact = true, landed = true;
-for (var tk = 0; tk < Tiers.TIERS.length; tk++) {
-  var probe = { level: 0, exp: 0 };
-  Engine.setTotalExp(probe, Tiers.TIERS[tk].min);
-  if (Engine.totalExp(probe) !== Tiers.TIERS[tk].min) exact = false;
-  if (Tiers.tierFor(Engine.totalExp(probe)).id !== Tiers.TIERS[tk].id) landed = false;
-}
-t.eq(exact, true, 'setTotalExp hits every threshold exactly');
-t.eq(landed, true, 'and every rung reads back as itself');
+t.group('tiers: starting tier is free, climbing pays');
+var sec = Tiers.newSection('x', 'Crystal', 'ht4', 60);
+t.eq(Tiers.tierOf(sec).label, 'HT4', 'the section opens at the declared tier');
+t.eq(Tiers.startOf(sec).label, 'HT4', 'and records it as the starting tier');
+t.eq(Tiers.peakOf(sec).label, 'HT4', 'peak starts level with it');
+t.eq(sec.exp, 0, 'a tiered section carries no EXP of its own');
 
-var sec = { id: 'x', name: 'Crystal', level: 0, exp: 0 };
-var up = Tiers.setTier(sec, 'ht4');
-t.eq(up.ok, true, 'declaring a tier succeeds');
-t.eq(up.tier.label, 'HT4', 'the declared tier is reported');
-t.eq(up.demoted, false, 'moving up is not a demotion');
-t.eq(Engine.totalExp(sec), 5500, 'lifetime exp lands on the threshold');
-t.eq(Tiers.tierFor(Engine.totalExp(sec)).label, 'HT4', 'the section now reads HT4');
-t.eq(Math.round(Tiers.progress(Engine.totalExp(sec)).pct), 0, 'entering a tier means entering it, not part-way up');
+// Climbing past the peak pays the difference between the two rungs.
+var up = Tiers.setTier(sec, 'lt3');
+t.eq(up.ok, true, 'promotion succeeds');
+t.eq(up.award, 3000, 'LT3 minus HT4 is the payout');
+t.eq(up.demoted, false, 'a promotion is not a demotion');
+t.eq(Tiers.peakOf(sec).label, 'LT3', 'peak advances with it');
 
-t.eq(Tiers.setTier(sec, 'ht4').ok, false, 're-declaring the same tier is a no-op');
-t.eq(Tiers.setTier(sec, 'ht4').same, true, 'and says so');
-t.eq(Engine.totalExp(sec), 5500, 'the no-op changed nothing');
+// Dropping back pays nothing and leaves the peak standing.
+var down = Tiers.setTier(sec, 'ht4');
+t.eq(down.ok, true, 'a drop is allowed');
+t.eq(down.award, 0, 'dropping pays nothing');
+t.eq(down.demoted, true, 'and is flagged so the caller can confirm');
+t.eq(Tiers.tierOf(sec).label, 'HT4', 'the current tier moved');
+t.eq(Tiers.peakOf(sec).label, 'LT3', 'the peak did not');
 
-var down = Tiers.setTier(sec, 'lt5');
-t.eq(down.ok, true, 'declaring a lower tier is allowed');
-t.eq(down.demoted, true, 'and is flagged as a demotion so the caller can confirm');
-t.eq(Engine.totalExp(sec), 0, 'lifetime drops to the new threshold');
+// Re-climbing ground you were already paid for pays nothing.
+t.eq(Tiers.setTier(sec, 'lt3').award, 0, 'reclaiming your peak is not paid twice');
+t.eq(Tiers.setTier(sec, 'mt3').award, 4000, 'but new ground above the peak is paid');
+t.eq(Tiers.peakOf(sec).label, 'MT3', 'peak advances again');
+
+t.eq(Tiers.setTier(sec, 'mt3').ok, false, 'setting the tier you already hold is a no-op');
+t.eq(Tiers.setTier(sec, 'mt3').same, true, 'and says so');
 t.eq(Tiers.setTier(sec, 'nope').ok, false, 'an unknown tier is rejected');
+t.eq(Tiers.setTier(sec, 'nope').award, 0, 'a rejected move pays nothing');
 
-// The parent must not move: EXP declared here was not earned here, and total
-// level drives Hunter Rank and the lore unlocks.
-var tCat = { id: 'mcpvp', name: 'Minecraft PvP', level: 3, exp: 40, scale: 'tier',
-             subs: [{ id: 's1', name: 'Crystal', level: 0, exp: 0 }] };
-var parentBefore = Engine.totalExp(tCat);
-Tiers.setTier(tCat.subs[0], 'lt2');
-t.eq(Engine.totalExp(tCat), parentBefore, 'declaring a section tier leaves the parent untouched');
-t.eq(tCat.level, 3, 'the parent level is unchanged');
-t.eq(Engine.totalExp(tCat.subs[0]), 26000, 'the section holds the declared total');
-t.eq(Engine.balance(tCat).parts[0].pct <= 100, true, 'the balance bar still cannot overflow');
+// Starting high must not hand out back-pay for rungs you never climbed here.
+var veteran = Tiers.newSection('v', 'Sword', 'lt1', 80);
+t.eq(Tiers.peakOf(veteran).label, 'LT1', 'a veteran opens at their real tier');
+t.eq(Tiers.setTier(veteran, 'ht1').award, 25000, 'only the rung above the start pays');
+var rookie = Tiers.newSection('r', 'Axe', 'lt5', 10);
+t.eq(Tiers.setTier(rookie, 'ht1').award, 80000, 'a rookie climbing the whole ladder is paid the whole ladder');
+
+// The full ladder, climbed one rung at a time, pays exactly the top threshold.
+var walker = Tiers.newSection('w', 'Walk', 'lt5', 1), paid = 0;
+for (var tw = 1; tw < Tiers.TIERS.length; tw++) paid += Tiers.setTier(walker, Tiers.TIERS[tw].id).award;
+t.eq(paid, 80000, 'climbing rung by rung pays the same as jumping');
 
 // Lore ----------------------------------------------------------------------
 
@@ -890,7 +890,7 @@ t.eq(Awards.byId('monarch').isTitle, true, 'monarch is equippable');
 
 t.group('store');
 var d = Store.defaults();
-t.eq(d.version, 6, 'defaults carry the schema version');
+t.eq(d.version, 7, 'defaults carry the schema version');
 t.eq(d.categories[0].subs, [], 'categories start with no sections');
 t.eq(d.categories.length, 4, 'four starting attributes');
 t.eq(d.categories.map(function (x) { return x.id; }), ['physical', 'academic', 'personal', 'mcpvp'], 'minecraft pvp ships as its own attribute');
@@ -919,7 +919,7 @@ var old = { version: 1, player: { name: 'Hunter' }, categories: [
   { id: 'physical', level: 12, exp: 40 }, { id: 'academic', level: 1, exp: 0 }
 ]};
 var migrated = Store.migrate(old);
-t.eq(migrated.version, 6, 'version bumped all the way to 6');
+t.eq(migrated.version, 7, 'version bumped all the way to 7');
 t.eq(migrated.categories[0].scale, 'level', 'v6 gives old categories a scale');
 t.eq(migrated.categories[0].subs, [], 'v3 adds the sections array');
 t.eq(migrated.dayResults, {}, 'v3 adds the day-results map');
@@ -929,17 +929,37 @@ t.eq(migrated.categories[0].exp, 40, 'exp untouched');
 t.eq(migrated.dev.paused, false, 'dev block added');
 t.eq(migrated.customTemplates, [], 'template arrays added');
 t.eq(migrated.categories[0].frozen, false, 'existing saves are not silently frozen');
-t.eq(Store.migrate(Store.defaults()).version, 6, 'migrating a current save is a no-op');
+t.eq(Store.migrate(Store.defaults()).version, 7, 'migrating a current save is a no-op');
 t.eq(Store.migrate(Store.defaults()).categories.length, 4, 'a no-op migration does not duplicate the pvp attribute');
 t.eq(migrated.categories.some(function (x) { return x.id === 'mcpvp'; }), true, 'v5 adds the Minecraft PvP attribute');
 
 var v2 = { version: 2, player: {}, categories: [{ id: 'physical', level: 5, exp: 10, frozen: false }] };
 var v2m = Store.migrate(v2);
-t.eq(v2m.version, 6, 'v2 migrates forward');
+t.eq(v2m.version, 7, 'v2 migrates forward');
 t.eq(v2m.categories.filter(function (x) { return x.id === 'mcpvp'; })[0].scale, 'tier',
      'a save migrated from v2 still gets the tier ladder on Minecraft PvP');
 t.eq(v2m.categories[0].level, 5, 'v2 forward does not touch levels');
 t.eq(v2m.categories[0].subs, [], 'v2 forward adds sections');
+
+t.group('store: tiered sections drop their EXP track');
+// A v6 section held EXP; v7 reads its tier out of that EXP and stops tracking.
+var oldTierSec = { id: 's1', name: 'Crystal', level: 0, exp: 0, frozen: false };
+Engine.awardExp(oldTierSec, 6800);
+var v6save = { version: 6, player: {}, log: [], lore: { read: [] }, categories: [
+  { id: 'mcpvp', level: 2, exp: 10, frozen: false, scale: 'tier', subs: [oldTierSec] }
+]};
+var v7 = Store.migrate(v6save);
+var conv = v7.categories[0].subs[0];
+t.eq(v7.version, 7, 'migrated to v7');
+t.eq(conv.tierId, 'ht4', '6800 exp reads as HT4');
+t.eq(conv.startTierId, 'ht4', 'where it stands becomes its starting tier, so there is no back-pay');
+t.eq(conv.peakTierId, 'ht4', 'peak matches');
+t.eq(conv.exp, 0, 'the EXP track is cleared');
+t.eq(conv.tr >= 1 && conv.tr <= 100, true, 'TR is seeded inside range');
+t.eq(Math.round(conv.tr), 43, 'and carries its old position within the tier');
+t.eq(v7.categories[0].level, 2, 'the parent attribute is untouched by the conversion');
+t.eq(Tiers.setTier(conv, 'ht4').ok, false, 'it is already where it was');
+t.eq(Tiers.setTier(conv, 'lt3').award, 3000, 'and only climbing from here pays');
 
 t.group('store: retiring Mind');
 var untouched = { version: 3, player: {}, log: [], categories: [

@@ -3,7 +3,7 @@ var Store = (function () {
 
   var KEY = 'rl_lvl_save';
   var CORRUPT_KEY = 'rl_lvl_save_corrupt';
-  var VERSION = 6;
+  var VERSION = 7;
 
   var available = (function () {
     try {
@@ -165,6 +165,32 @@ var Store = (function () {
       }
       obj.lore = obj.lore || { read: [] };
       obj.version = 6;
+    }
+    if (obj.version === 6) {
+      // Tiered sections stop carrying an EXP track. Read each one's tier out
+      // of the EXP it had, keep its position in that tier as its opening TR,
+      // and treat where it stands now as its starting tier so the change
+      // hands out no back-pay.
+      for (var q = 0; q < (obj.categories || []).length; q++) {
+        var tc = obj.categories[q];
+        if (tc.scale !== 'tier') continue;
+        for (var r = 0; r < (tc.subs || []).length; r++) {
+          var sb = tc.subs[r];
+          if (sb.tierId) continue;
+          var lifetime = Engine.totalExp(sb);
+          var tier = Tiers.TIERS[0];
+          for (var z = 0; z < Tiers.TIERS.length; z++) if (lifetime >= Tiers.TIERS[z].min) tier = Tiers.TIERS[z];
+          var next = Tiers.TIERS[Tiers.rankOf(tier) + 1];
+          var pct = next ? ((lifetime - tier.min) / (next.min - tier.min)) * 100 : 100;
+          sb.tierId = tier.id;
+          sb.startTierId = tier.id;
+          sb.peakTierId = tier.id;
+          sb.tr = Tiers.clampTr(Math.round(pct) || 1);
+          sb.level = 0;
+          sb.exp = 0;
+        }
+      }
+      obj.version = 7;
     }
     return obj;
   }

@@ -67,11 +67,16 @@ var Screens = (function () {
         '<span class="cat-exp">' + num(c.exp) + ' / ' + num(Engine.expToNext(c.level)) + ' EXP' +
           '<button class="btn btn-sm" data-action="freeze" data-id="' + esc(c.id) + '">' +
           (c.frozen ? 'Unfreeze' : 'Freeze') + '</button></span></div>' +
-        '<div class="bar"><div class="bar-fill" style="width:' + Engine.progressPct(c).toFixed(1) + '%"></div></div>';
+        '<div class="bar"><div class="bar-fill" style="width:' + Engine.progressPct(c).toFixed(1) + '%"></div></div>' +
+        (Tiers.isTierScaled(c)
+          ? '<div class="cat-note">the practice track &mdash; hours put in, plus every rung climbed past where you started</div>'
+          : '');
 
       var subs = c.subs || [];
+      var tiered = Tiers.isTierScaled(c);
       if (subs.length) {
-        var bal = Engine.balance(c);
+        // Tiered sections hold no EXP, so there is no split to draw.
+        var bal = tiered ? { total: 0, parts: [], other: { pct: 0 } } : Engine.balance(c);
         if (bal.total > 0) {
           var seg = '', key = '', k;
           for (k = 0; k < bal.parts.length; k++) {
@@ -86,18 +91,24 @@ var Screens = (function () {
           }
           html += '<div class="balance" aria-hidden="true">' + seg + '</div><div class="balance-key">' + key + '</div>';
         }
-        var tiered = Tiers.isTierScaled(c);
         html += '<div class="subs">';
         for (var s = 0; s < subs.length; s++) {
           var sb = subs[s], sfroz = sb.frozen || c.frozen;
-          var badge, meter, right;
+          var badge, meter, right, controls = '';
           if (tiered) {
-            var tp = Tiers.progress(Engine.totalExp(sb));
-            badge = '<span class="tier-badge t' + Tiers.indexFor(Engine.totalExp(sb)) + '">' + tp.tier.label + '</span>';
-            meter = tp.pct;
-            right = tp.next
-              ? num(tp.into) + ' / ' + num(tp.need) + ' to ' + tp.next.label
-              : 'ladder complete';
+            var tier = Tiers.tierOf(sb);
+            var peak = Tiers.peakOf(sb);
+            badge = '<span class="tier-badge t' + Tiers.rankOf(tier) + '">' + tier.label + '</span>';
+            meter = Tiers.clampTr(sb.tr);
+            right = '<span class="tr-read">TR ' + Tiers.clampTr(sb.tr) + '</span>' +
+                    (Tiers.rankOf(peak) > Tiers.rankOf(tier)
+                      ? ' <span class="muted small">peak ' + peak.label + '</span>' : '');
+            controls =
+              '<select class="tier-pick" data-action="sub-tier" data-cat="' + esc(c.id) + '" data-id="' + esc(sb.id) + '" ' +
+              'title="Set this section\'s tier">' + tierOptions(tier.id) + '</select>' +
+              '<input class="tr-input" type="number" min="' + Tiers.TR_MIN + '" max="' + Tiers.TR_MAX + '" ' +
+              'value="' + Tiers.clampTr(sb.tr) + '" data-action="sub-tr" data-cat="' + esc(c.id) + '" ' +
+              'data-id="' + esc(sb.id) + '" title="Your TR in this kit, 1 to 100">';
           } else {
             badge = '<span class="sub-lv">LV ' + sb.level + '</span>';
             meter = Engine.progressPct(sb);
@@ -106,12 +117,7 @@ var Screens = (function () {
           html += '<div class="sub' + (sfroz ? ' frozen' : '') + (tiered ? ' tiered' : '') + '">' +
             '<div class="sub-top"><span class="sub-name">' + esc(sb.name) + badge +
               (sb.frozen ? ' <span class="chip frost">Frozen</span>' : '') + '</span>' +
-            '<span class="sub-exp">' + right +
-              (tiered
-                ? '<select class="tier-pick" data-action="sub-tier" data-cat="' + esc(c.id) + '" data-id="' + esc(sb.id) + '" ' +
-                  'title="Set this section\'s tier directly">' +
-                  tierOptions(Tiers.tierFor(Engine.totalExp(sb)).id) + '</select>'
-                : '') +
+            '<span class="sub-exp">' + right + controls +
               '<button class="btn btn-sm btn-icon" data-action="sub-freeze" data-cat="' + esc(c.id) + '" data-id="' + esc(sb.id) + '" title="' +
               (sb.frozen ? 'Unfreeze' : 'Freeze') + '">' + (sb.frozen ? '&#9832;' : '&#10052;') + '</button>' +
               '<button class="btn btn-sm btn-icon btn-danger" data-action="sub-remove" data-cat="' + esc(c.id) + '" data-id="' + esc(sb.id) + '" title="Delete">&times;</button>' +
@@ -153,19 +159,21 @@ var Screens = (function () {
     var subParent = ctx.subCat || state.categories[0].id;
     var parentTiered = Tiers.isTierScaled(Quests.categoryById(state, subParent));
     out += panel('Sections', 'break an attribute into the things you actually work on',
-      '<p class="hint">Add Math and Science under Academic, or Crystal and Sword under Minecraft PvP. ' +
-      'A section keeps its own level, and time logged to it credits both the section and its parent.' +
       (parentTiered
-        ? ' This attribute uses the community tier ladder &mdash; set where you actually are and the section starts there.'
-        : '') +
-      '</p>' +
+        ? '<p class="hint">Sections of this attribute are kits, and they hold no EXP. Each is a tier you ' +
+          'declare and a TR from 1 to 100 that you set. Start at the tier you actually hold &mdash; that much is ' +
+          'free &mdash; and every rung you climb <em>past</em> it pays EXP into the attribute itself.</p>'
+        : '<p class="hint">Add Math and Science under Academic, or Lifting and Running under Physical. ' +
+          'A section keeps its own level, and time logged to it credits both the section and its parent.</p>') +
       '<div class="row">' +
         '<label class="field"><span>Parent attribute</span><select id="sb-cat" data-action="sb-cat">' +
           categoryOptions(state, subParent) + '</select></label>' +
         '<label class="field"><span>Section name</span><input id="sb-name" placeholder="' +
           (parentTiered ? 'Crystal' : 'Math') + '"></label>' +
         (parentTiered
-          ? '<label class="field narrow"><span>Starting tier</span><select id="sb-tier">' + tierOptions('lt5') + '</select></label>'
+          ? '<label class="field narrow"><span>Starting tier</span><select id="sb-tier">' + tierOptions('lt5') + '</select></label>' +
+            '<label class="field narrow"><span>TR</span><input id="sb-tr" type="number" min="' +
+              Tiers.TR_MIN + '" max="' + Tiers.TR_MAX + '" value="50"></label>'
           : '') +
         '<div class="actions"><button class="btn btn-primary" data-action="sub-add">Add section</button></div>' +
       '</div>');

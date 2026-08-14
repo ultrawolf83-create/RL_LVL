@@ -91,18 +91,24 @@ community ladder:
 `LT5 · MT5 · HT5 · LT4 · MT4 · HT4 · LT3 · MT3 · HT3 · LT2 · HT2 · LT1 · HT1`
 
 Thirteen rungs, and note that tiers 2 and 1 have no mid rung — that is the
-community's convention, not an oversight. Climbing is deliberately brutal at the
-top: LT5 to HT5 is 1,000 EXP, HT2 to LT1 is 17,000, and HT1 sits at 80,000.
+community's convention, not an oversight.
 
-**Enter the tier you actually have.** You do not grind up from LT5 to reflect a
-rank you already hold. Pick a starting tier when you create the section, and
-change it from the dropdown beside it whenever you get tested. Moving up is
-immediate; moving down asks first, since progress above the new rung is lost.
+**A tiered section holds no EXP.** It is two things you set yourself: the tier
+you hold, and a **TR from 1 to 100**. That's it — no progress bar creeping toward
+the next rung, because that is not how tiers work. The bar under a section shows
+your TR.
 
-Declaring a tier **calibrates the section only — it does not credit the parent
-attribute.** Entering HT4 would otherwise hand you 5,500 EXP of Hunter Rank and
-unseal a stretch of lore you had not earned. Your Minecraft PvP level still
-comes only from what you log.
+**The attribute is the practice track.** Minecraft PvP's level is the work you
+put in — training, matches, aim, VOD review — plus every rung you climb.
+
+**Starting tier is free; climbing pays.** Set the tier you actually hold when you
+create the section and it costs nothing. Every rung you then climb **past your
+peak** pays EXP into the attribute, worth the gap between the two rungs. HT4 to
+LT3 is 3,000. LT1 to HT1 is 25,000. Climbing the whole ladder from LT5 pays
+80,000, which is roughly LV40 on the attribute.
+
+Drop back down and nothing is taken; your peak stands, and re-climbing ground you
+were already paid for pays nothing. Only new height earns.
 
 The attribute itself still uses numeric levels, because Hunter Rank and the
 perks are built on them. Only its sections are tiered. Any attribute can be
@@ -208,13 +214,13 @@ Everything is plain files you can edit.
 | Categories, activities, EXP rates | Records → Categories, or `js/state.js` — `defaults()` |
 | Achievements | `js/awards.js` — `DEFS` |
 | The lore, and when it unseals | `js/lore.js` — `ENTRIES`, the `at` field |
-| Tier names and thresholds | `js/tiers.js` — `TIERS` |
+| Tier names, and what a rung pays | `js/tiers.js` — `TIERS`, the `min` field |
 | Colors and layout | `css/system.css` |
 | Screen markup | `js/screens.js` |
 
 ## Tests
 
-Open **`tests.html`** in the same browser. It runs 456 assertions against the
+Open **`tests.html`** in the same browser. It runs 470 assertions against the
 logic modules and prints `PASS n / FAIL n`. Run it after any edit to the files
 above — it will catch a mistuned curve or a broken penalty rule immediately.
 

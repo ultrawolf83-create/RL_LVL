@@ -1,8 +1,16 @@
-// The Minecraft PvP community tier ladder, used instead of numeric levels for
-// sections under an attribute marked scale: 'tier'.
+// The Minecraft PvP community tier ladder, used by sections of an attribute
+// marked scale: 'tier'.
+//
+// Tiered sections do not accrue EXP. They are self-reported competitive
+// standing: a tier you declare and a TR from 1 to 100 that you set. The EXP
+// track lives on the parent attribute, which represents the work you put in.
 //
 // Note the shape of the ladder: tiers 5 through 3 have Low/Mid/High, but 2 and
 // 1 have only Low/High. That is the community's convention, not a mistake.
+//
+// `min` is no longer a progress threshold. It survives as the ladder's value
+// scale: promoting past your peak pays the parent attribute the difference,
+// so a rung near the top is worth far more than one near the bottom.
 var Tiers = (function () {
   'use strict';
 
@@ -22,48 +30,71 @@ var Tiers = (function () {
     { id: 'ht1', label: 'HT1', name: 'High Tier 1', min: 80000 }
   ];
 
-  function indexFor(exp) {
-    var at = 0;
-    for (var i = 0; i < TIERS.length; i++) if (exp >= TIERS[i].min) at = i;
-    return at;
-  }
-
-  function tierFor(exp) { return TIERS[indexFor(exp)]; }
-
-  // Progress toward the next rung. At the top rung there is nothing left to
-  // fill, so the bar reads full rather than empty.
-  function progress(exp) {
-    var i = indexFor(exp);
-    var tier = TIERS[i], next = TIERS[i + 1] || null;
-    if (!next) return { tier: tier, next: null, into: exp - tier.min, need: 0, pct: 100 };
-    var span = next.min - tier.min;
-    var into = exp - tier.min;
-    return {
-      tier: tier, next: next, into: into, need: span,
-      pct: span > 0 ? Math.max(0, Math.min(100, (into / span) * 100)) : 0
-    };
-  }
-
-  function isTierScaled(category) { return !!(category && category.scale === 'tier'); }
+  var TR_MIN = 1, TR_MAX = 100;
 
   function byId(id) {
     for (var i = 0; i < TIERS.length; i++) if (TIERS[i].id === id) return TIERS[i];
     return null;
   }
 
-  // Declare a section's tier outright, for a holder who already has one.
-  // Lands exactly on the rung's threshold: entering a tier means entering it,
-  // not arriving part-way up.
-  function setTier(section, tierId) {
-    var tier = byId(tierId);
-    if (!tier) return { ok: false, error: 'Unknown tier.' };
-    var wasIndex = indexFor(Engine.totalExp(section));
-    var nowIndex = TIERS.indexOf(tier);
-    if (wasIndex === nowIndex) return { ok: false, error: 'Already at ' + tier.label + '.', same: true };
-    Engine.setTotalExp(section, tier.min);
-    return { ok: true, tier: tier, from: TIERS[wasIndex], demoted: nowIndex < wasIndex };
+  function rankOf(tier) { return TIERS.indexOf(tier); }
+
+  function tierOf(section) { return byId(section && section.tierId) || TIERS[0]; }
+  function peakOf(section) { return byId(section && section.peakTierId) || tierOf(section); }
+  function startOf(section) { return byId(section && section.startTierId) || tierOf(section); }
+
+  function clampTr(value) {
+    var n = Math.round(Number(value));
+    if (!isFinite(n)) return TR_MIN;
+    return Math.max(TR_MIN, Math.min(TR_MAX, n));
   }
 
-  return { TIERS: TIERS, tierFor: tierFor, progress: progress, indexFor: indexFor,
-           isTierScaled: isTierScaled, byId: byId, setTier: setTier };
+  function newSection(id, name, tierId, tr) {
+    var tier = byId(tierId) || TIERS[0];
+    return {
+      id: id, name: name, frozen: false,
+      tierId: tier.id, startTierId: tier.id, peakTierId: tier.id,
+      tr: clampTr(tr === undefined ? 50 : tr),
+      // Kept so a section moved to a non-tiered attribute still has a track.
+      level: 0, exp: 0
+    };
+  }
+
+  // Move a section to a tier. Climbing past your peak pays the parent the
+  // difference between the two rungs; the tier you started at is free, and
+  // ground you have already been paid for is never paid twice.
+  function setTier(section, tierId) {
+    var target = byId(tierId);
+    if (!target) return { ok: false, error: 'Unknown tier.', award: 0 };
+    var current = tierOf(section);
+    if (current.id === target.id) {
+      return { ok: false, same: true, error: 'Already at ' + target.label + '.', award: 0 };
+    }
+    var peak = peakOf(section);
+    var award = 0;
+    if (rankOf(target) > rankOf(peak)) {
+      award = target.min - peak.min;
+      section.peakTierId = target.id;
+    }
+    section.tierId = target.id;
+    return {
+      ok: true, tier: target, from: current, award: award,
+      demoted: rankOf(target) < rankOf(current)
+    };
+  }
+
+  function setTr(section, value) {
+    section.tr = clampTr(value);
+    return section.tr;
+  }
+
+  function isTierScaled(category) { return !!(category && category.scale === 'tier'); }
+
+  return {
+    TIERS: TIERS, TR_MIN: TR_MIN, TR_MAX: TR_MAX,
+    byId: byId, rankOf: rankOf,
+    tierOf: tierOf, peakOf: peakOf, startOf: startOf,
+    clampTr: clampTr, newSection: newSection, setTier: setTier, setTr: setTr,
+    isTierScaled: isTierScaled
+  };
 })();

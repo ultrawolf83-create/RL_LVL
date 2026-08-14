@@ -123,22 +123,13 @@ var App = (function () {
     for (i = 0; i < res.levelsGained.length; i++) {
       levelQueue.push({ kind: 'level', name: cat.name, level: res.levelsGained[i] });
     }
-    var sub = Quests.subById(state, categoryId, subId);
+    // Tiered sections hold no EXP track — their standing is declared, not
+    // earned — so logged work credits only the attribute.
+    var sub = Tiers.isTierScaled(cat) ? null : Quests.subById(state, categoryId, subId);
     if (sub) {
-      // A tier-scaled section still banks levels internally, but the holder is
-      // shown the community ladder, so announce rungs rather than levels.
-      var tiered = Tiers.isTierScaled(cat);
-      var tierBefore = tiered ? Tiers.indexFor(Engine.totalExp(sub)) : -1;
       var sres = Engine.awardExp(sub, amount);
-      if (tiered) {
-        var tierAfter = Tiers.indexFor(Engine.totalExp(sub));
-        for (i = tierBefore + 1; i <= tierAfter; i++) {
-          levelQueue.push({ kind: 'tier', name: cat.name + ' / ' + sub.name, tier: Tiers.TIERS[i] });
-        }
-      } else {
-        for (i = 0; i < sres.levelsGained.length; i++) {
-          levelQueue.push({ kind: 'level', name: cat.name + ' / ' + sub.name, level: sres.levelsGained[i] });
-        }
+      for (i = 0; i < sres.levelsGained.length; i++) {
+        levelQueue.push({ kind: 'level', name: cat.name + ' / ' + sub.name, level: sres.levelsGained[i] });
       }
     }
     queueLore(beforeTotal, Engine.totalLevels(state));
@@ -656,16 +647,14 @@ var App = (function () {
           return;
         }
       }
-      var sub = { id: 'sb_' + Date.now().toString(36), name: name, level: 0, exp: 0, frozen: false };
-      cat.subs.push(sub);
+      var subId = 'sb_' + Date.now().toString(36);
       var startedAt = '';
       if (Tiers.isTierScaled(cat)) {
-        var tierId = val('sb-tier') || 'lt5';
-        var tier = Tiers.byId(tierId);
-        if (tier && tier.min > 0) {
-          Engine.setTotalExp(sub, tier.min);
-          startedAt = ' at ' + tier.label;
-        }
+        var tier = Tiers.byId(val('sb-tier')) || Tiers.TIERS[0];
+        cat.subs.push(Tiers.newSection(subId, name, tier.id, numVal('sb-tr') || 50));
+        startedAt = ' at ' + tier.label;
+      } else {
+        cat.subs.push({ id: subId, name: name, level: 0, exp: 0, frozen: false });
       }
       say(name + ' registered under ' + cat.name + startedAt + '.', 'Added ' + name + startedAt + '.', 'good');
       save(); flush(); paint();
@@ -673,26 +662,44 @@ var App = (function () {
 
     'sb-cat': function (el) { ctx.subCat = el.value; paint(); },
 
-    // Declaring a tier calibrates the section only. It deliberately does not
-    // credit the parent attribute: EXP you did not earn here must not move
-    // Hunter Rank, total level, or the records those unseal.
+    // The tier you start at is free. Climbing past your peak pays the parent
+    // attribute the difference between the rungs, so real improvement earns
+    // and simply declaring where you already stand does not.
     'sub-tier': function (el) {
       var cat = categoryById(el.getAttribute('data-cat'));
       var sub = Quests.subById(state, el.getAttribute('data-cat'), el.getAttribute('data-id'));
       if (!cat || !sub) return;
       var target = Tiers.byId(el.value);
-      var current = Tiers.tierFor(Engine.totalExp(sub));
+      var current = Tiers.tierOf(sub);
       if (!target || target.id === current.id) { paint(); return; }
-      if (Tiers.TIERS.indexOf(target) < Tiers.TIERS.indexOf(current) &&
-          !window.confirm('Set ' + sub.name + ' down from ' + current.label + ' to ' + target.label +
-                          '? Progress above ' + target.label + ' is lost.')) {
+      if (Tiers.rankOf(target) < Tiers.rankOf(current) &&
+          !window.confirm('Move ' + sub.name + ' down from ' + current.label + ' to ' + target.label + '?')) {
         paint();
         return;
       }
       var res = Tiers.setTier(sub, target.id);
       if (!res.ok) { UI.toast(res.error, 'bad'); paint(); return; }
-      say(sub.name + ' recorded at ' + res.tier.label + '. The attribute is unchanged.',
-          sub.name + ' set to ' + res.tier.label, res.demoted ? '' : 'good');
+      if (res.award > 0) {
+        levelQueue.push({ kind: 'tier', name: cat.name + ' / ' + sub.name, tier: res.tier });
+        grantExp(cat.id, res.award);
+        say('Rank up. ' + sub.name + ' is ' + res.tier.label + '. +' + res.award + ' EXP to ' + cat.name + '.',
+            sub.name + ' -> ' + res.tier.label + ' (+' + res.award + ' EXP)', 'good');
+      } else if (res.demoted) {
+        say(sub.name + ' recorded at ' + res.tier.label + '. Peak stands at ' + Tiers.peakOf(sub).label + '.',
+            sub.name + ' set to ' + res.tier.label, '');
+      } else {
+        say(sub.name + ' is back at ' + res.tier.label + '. Ground already paid for is not paid twice.',
+            sub.name + ' set to ' + res.tier.label, '');
+      }
+      afterChange();
+      save(); flush();
+    },
+
+    'sub-tr': function (el) {
+      var sub = Quests.subById(state, el.getAttribute('data-cat'), el.getAttribute('data-id'));
+      if (!sub) return;
+      Tiers.setTr(sub, el.value);
+      el.value = sub.tr;
       save(); flush(); paint();
     },
 
@@ -898,6 +905,11 @@ var App = (function () {
 
   // Boot ---------------------------------------------------------------------
 
+  function isFormControl(el) {
+    var tag = el.tagName;
+    return tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA';
+  }
+
   function wire() {
     document.addEventListener('click', function (e) {
       var nav = e.target.closest ? e.target.closest('[data-nav]') : null;
@@ -910,14 +922,16 @@ var App = (function () {
         return;
       }
       var el = e.target.closest ? e.target.closest('[data-action]') : null;
-      if (!el || el.tagName === 'SELECT' || el.type === 'checkbox') return;
+      // Form controls are driven by 'change', never by 'click'. Splitting on
+      // tag rather than on type means a new input kind cannot fall between the
+      // two handlers and silently do nothing.
+      if (!el || isFormControl(el)) return;
       var fn = ACTIONS[el.getAttribute('data-action')];
       if (fn) { e.preventDefault(); fn(el); }
     });
     document.addEventListener('change', function (e) {
       var el = e.target.closest ? e.target.closest('[data-action]') : null;
-      if (!el) return;
-      if (el.tagName !== 'SELECT' && el.type !== 'checkbox') return;
+      if (!el || !isFormControl(el)) return;
       var fn = ACTIONS[el.getAttribute('data-action')];
       if (fn) fn(el);
     });
