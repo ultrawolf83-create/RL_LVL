@@ -1,0 +1,9 @@
+<meta charset="utf-8">
+<title>RL_LVL</title>
+<p id="probe">scaffold probe</p>
+<script>
+  var okStorage = false;
+  try { localStorage.setItem('__probe__', '1'); okStorage = localStorage.getItem('__probe__') === '1'; localStorage.removeItem('__probe__'); }
+  catch (e) { okStorage = false; }
+  document.getElementById('probe').textContent = 'PROBE localStorage=' + okStorage + ' origin=' + location.protocol;
+</script>
