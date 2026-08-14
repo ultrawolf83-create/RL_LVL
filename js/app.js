@@ -45,7 +45,40 @@ var App = (function () {
 
   // Helpers ------------------------------------------------------------------
 
-  function save() { Store.save(state); }
+  // Autosave. Every second the whole state is serialised and written if it
+  // differs from what is already on disk. Comparing the serialised form rather
+  // than trusting a dirty flag means a mutation that forgets to call save()
+  // still gets persisted — progress cannot be lost to a missed call.
+  var lastWritten = null;
+  var autosaveHandle = null;
+  var lastSavedAt = 0;
+
+  function flush() {
+    if (!state) return false;
+    var json;
+    try { json = JSON.stringify(state); } catch (e) { return false; }
+    if (json === lastWritten) return false;
+    if (Store.saveRaw(json)) {
+      lastWritten = json;
+      lastSavedAt = Date.now();
+      return true;
+    }
+    return false;
+  }
+
+  // Kept for call sites that want an immediate write; the interval would catch
+  // it within a second regardless.
+  function save() { flush(); }
+
+  function startAutosave() {
+    if (autosaveHandle) return;
+    autosaveHandle = setInterval(flush, 1000);
+    window.addEventListener('beforeunload', flush);
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') flush();
+    });
+  }
 
   function paint() { UI.render(state, screen, ctx); }
 
@@ -103,7 +136,9 @@ var App = (function () {
 
     if (last && last !== today && state.daily.quests.length) {
       var res = Quests.resolveDay(state, last);
-      if (res.skipped) {
+      if (res.skipped && res.reason === 'paused') {
+        // Deliberately silent: the pause banner already says so on every screen.
+      } else if (res.skipped) {
         say('Absence recorded. No penalty applied.', 'Rest or unable day — no penalty.', 'info');
       } else if (res.perfect) {
         say('All quests cleared. Streak is now ' + state.player.streak + '.', 'Perfect day. Streak ' + state.player.streak + '.', 'good');
@@ -120,7 +155,7 @@ var App = (function () {
     if (state.daily.date !== today) {
       state.daily.date = today;
       state.daily.quests = Quests.rollDaily(state, today);
-      if (Cal.dayType(state, today) === 'normal') {
+      if (state.daily.quests.length) {
         say('You have received ' + state.daily.quests.length + ' daily quests.', state.daily.quests.length + ' new daily quests.', 'info');
       }
     }
@@ -465,6 +500,76 @@ var App = (function () {
       save(); paint();
     },
 
+    'freeze': function (el) {
+      var cat = Quests.categoryById(state, el.getAttribute('data-id'));
+      if (!cat) return;
+      cat.frozen = !cat.frozen;
+      if (cat.frozen) {
+        // Drop its live quests so a frozen category cannot be failed.
+        state.daily.quests = state.daily.quests.filter(function (q) { return q.categoryId !== cat.id; });
+        state.weekly.quests = state.weekly.quests.filter(function (q) { return q.categoryId !== cat.id; });
+        if (state.daily.penaltyQuest && state.daily.penaltyQuest.categoryId === cat.id) state.daily.penaltyQuest = null;
+        say(cat.name + ' frozen. It rolls no quests and takes no penalties.',
+            cat.name + ' frozen.', 'info');
+      } else {
+        // Top the day back up now rather than making them wait for midnight.
+        var fresh = Quests.rollDaily(state, state.daily.date);
+        var have = {};
+        for (var i = 0; i < state.daily.quests.length; i++) have[state.daily.quests[i].templateId] = true;
+        for (var j = 0; j < fresh.length; j++) {
+          if (fresh[j].categoryId === cat.id && !have[fresh[j].templateId]) { state.daily.quests.push(fresh[j]); break; }
+        }
+        say(cat.name + ' unfrozen. Quests resume today.', cat.name + ' unfrozen.', 'good');
+      }
+      save(); flush(); paint();
+    },
+
+    'toggle-pause': function () {
+      state.dev = state.dev || { paused: false };
+      state.dev.paused = !state.dev.paused;
+      if (state.dev.paused) say('System paused. Nothing can be lost.', 'Paused — penalties off.', 'info');
+      else say('System resumed. Penalties are live again.', 'Resumed — penalties on.', 'good');
+      save(); flush(); paint();
+    },
+
+    'unpause': function () { ACTIONS['toggle-pause'](); },
+
+    'tpl-toggle': function (el) {
+      var id = el.getAttribute('data-id');
+      state.disabledTemplates = state.disabledTemplates || [];
+      var at = state.disabledTemplates.indexOf(id);
+      if (at === -1) state.disabledTemplates.push(id); else state.disabledTemplates.splice(at, 1);
+      save(); flush(); paint();
+    },
+
+    'tpl-remove': function (el) {
+      var id = el.getAttribute('data-id');
+      state.customTemplates = (state.customTemplates || []).filter(function (t) { return t.id !== id; });
+      save(); flush(); paint();
+    },
+
+    'tpl-add': function () {
+      var text = val('tp-text').trim();
+      if (!text) { UI.toast('Write the quest text first.', 'bad'); return; }
+      var target = Math.max(1, numVal('tp-target'));
+      var exp = Math.max(1, numVal('tp-exp'));
+      var mode = val('tp-mode');
+      state.customTemplates = state.customTemplates || [];
+      state.customTemplates.push({
+        id: 'ct_' + Date.now().toString(36),
+        categoryId: val('tp-cat'),
+        text: text,
+        how: val('tp-how').trim(),
+        mode: mode,
+        unit: val('tp-unit').trim() || (mode === 'time' ? 'min' : 'x'),
+        baseTarget: target,
+        baseExp: exp,
+        pools: val('tp-pools').split(',')
+      });
+      say('Template registered.', 'Template added.', 'good');
+      save(); flush(); paint();
+    },
+
     'toggle-sound': function (el) { state.settings.sound = el.checked; save(); },
     'toggle-voice': function (el) { state.settings.systemVoice = el.checked; save(); paint(); },
 
@@ -539,9 +644,10 @@ var App = (function () {
     rollover(today);
     Awards.evaluate(state);
     save();
+    flush();
     restoreTimer();
     paint();
-    if (!reboot) wire();
+    if (!reboot) { wire(); startAutosave(); }
   }
 
   if (typeof document !== 'undefined' && document.getElementById('rail')) {
@@ -553,6 +659,8 @@ var App = (function () {
     boot: boot,
     logActivity: function (f) { logActivity(f); },
     getState: function () { return state; },
-    save: save
+    save: save,
+    flush: flush,
+    lastSavedAt: function () { return lastSavedAt; }
   };
 })();

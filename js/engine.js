@@ -10,8 +10,10 @@ var Engine = (function () {
   ];
   var RANK_ORDER = ['E', 'D', 'C', 'B', 'A', 'S'];
 
+  // Levels are 0-indexed: a fresh category sits at LV 0 and needs BASE exp to
+  // reach LV 1.
   function expToNext(level) {
-    return Math.round(BASE * Math.pow(GROWTH, level - 1));
+    return Math.round(BASE * Math.pow(GROWTH, level));
   }
 
   function awardExp(category, amount) {

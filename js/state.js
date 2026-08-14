@@ -3,7 +3,7 @@ var Store = (function () {
 
   var KEY = 'rl_lvl_save';
   var CORRUPT_KEY = 'rl_lvl_save_corrupt';
-  var VERSION = 1;
+  var VERSION = 2;
 
   var available = (function () {
     try {
@@ -14,8 +14,8 @@ var Store = (function () {
     } catch (e) { return false; }
   })();
 
-  function cat(id, name, icon, activities) {
-    return { id: id, name: name, icon: icon, level: 1, exp: 0, activities: activities };
+  function cat(id, name, icon, activities, frozen) {
+    return { id: id, name: name, icon: icon, level: 0, exp: 0, frozen: !!frozen, activities: activities };
   }
 
   function act(id, name, mode, rate, unit) {
@@ -43,12 +43,13 @@ var Store = (function () {
           act('sports',   'Sports / play',  'time',  0.8, 'min'),
           act('mobility', 'Mobility',       'time',  0.7, 'min')
         ]),
+        // Frozen out of the box: school has not started yet.
         cat('academic', 'Academic', 'ACA', [
           act('study',    'Studying',            'time', 1.0, 'min'),
           act('problems', 'Problem sets',        'time', 1.2, 'min'),
           act('lecture',  'Lecture / class',     'time', 0.6, 'min'),
           act('review',   'Review / flashcards', 'time', 0.9, 'min')
-        ]),
+        ], true),
         cat('mind', 'Mind', 'MND', [
           act('meditate', 'Meditation',        'time',  1.2, 'min'),
           act('journal',  'Journaling',        'time',  1.0, 'min'),
@@ -76,10 +77,36 @@ var Store = (function () {
         purchases: []
       },
       unlocked: [],
+      dev: { paused: false },
+      customTemplates: [],
+      disabledTemplates: [],
+      lastPenalty: null,
       settings: { sound: true, systemVoice: true },
       stats: { totalExp: 0, sessionsLogged: 0, bossesCleared: 0, gatesCleared: 0, daysPerfect: 0, longestFocusMin: 0 },
       timer: null
     };
+  }
+
+  // v1 counted levels from 1; v2 counts from 0. Subtracting one preserves the
+  // player's actual progress rather than silently gifting a level.
+  function migrate(obj) {
+    if (!obj || typeof obj !== 'object') return obj;
+    if (obj.version === 1) {
+      for (var i = 0; i < (obj.categories || []).length; i++) {
+        obj.categories[i].level = Math.max(0, (obj.categories[i].level || 1) - 1);
+        if (obj.categories[i].frozen === undefined) obj.categories[i].frozen = false;
+      }
+      obj.dev = obj.dev || { paused: false };
+      obj.customTemplates = obj.customTemplates || [];
+      obj.disabledTemplates = obj.disabledTemplates || [];
+      // Live quests were built from the old templates, so they carry stale
+      // targets and no requirement text. Clearing the period keys makes the
+      // next boot roll a fresh set.
+      if (obj.daily) { obj.daily.date = null; obj.daily.quests = []; }
+      if (obj.weekly) { obj.weekly.weekKey = null; obj.weekly.quests = []; }
+      obj.version = 2;
+    }
+    return obj;
   }
 
   function validate(obj) {
@@ -125,7 +152,7 @@ var Store = (function () {
     try { raw = localStorage.getItem(KEY); } catch (e) { raw = null; }
     if (!raw) return { state: defaults(), warning: null };
     var parsed;
-    try { parsed = JSON.parse(raw); }
+    try { parsed = migrate(JSON.parse(raw)); }
     catch (e) {
       try { localStorage.setItem(CORRUPT_KEY, raw); } catch (e2) {}
       return { state: defaults(), warning: 'Your save could not be read and a fresh one was started. The damaged copy is preserved under rl_lvl_save_corrupt.' };
@@ -144,11 +171,19 @@ var Store = (function () {
     catch (e) { return false; }
   }
 
+  // Write an already-serialised payload, so the autosave loop can compare
+  // against the last write without serialising twice.
+  function saveRaw(json) {
+    if (!available) return false;
+    try { localStorage.setItem(KEY, json); return true; }
+    catch (e) { return false; }
+  }
+
   function exportJSON(state) { return JSON.stringify(state, null, 2); }
 
   function importJSON(text) {
     var parsed;
-    try { parsed = JSON.parse(text); }
+    try { parsed = migrate(JSON.parse(text)); }
     catch (e) { return { ok: false, error: 'That file is not valid JSON.' }; }
     var v = validate(parsed);
     if (!v.ok) return { ok: false, error: v.error };
@@ -162,7 +197,7 @@ var Store = (function () {
 
   return {
     KEY: KEY, VERSION: VERSION, available: available,
-    defaults: defaults, validate: validate, load: load, save: save,
+    defaults: defaults, validate: validate, migrate: migrate, load: load, save: save, saveRaw: saveRaw,
     exportJSON: exportJSON, importJSON: importJSON, reset: reset
   };
 })();

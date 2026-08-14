@@ -4,7 +4,7 @@ var UI = (function () {
   var SCREENS = [
     { id: 'status',  label: 'Status'  },
     { id: 'quests',  label: 'Quests'  },
-    { id: 'journey', label: 'Journey' },
+    { id: 'journey', label: 'Main Quests' },
     { id: 'log',     label: 'Log'     },
     { id: 'shop',    label: 'Shop'    },
     { id: 'records', label: 'Records' }
@@ -62,9 +62,12 @@ var UI = (function () {
     for (var i = 0; i < state.categories.length; i++) {
       var c = state.categories[i];
       var need = Engine.expToNext(c.level);
-      html += '<div class="cat">' +
-        '<div class="cat-top"><span class="cat-name">' + escape(c.name) + ' <span class="cat-lv">LV ' + c.level + '</span></span>' +
-        '<span class="cat-exp">' + num(c.exp) + ' / ' + num(need) + ' EXP</span></div>' +
+      html += '<div class="cat' + (c.frozen ? ' frozen' : '') + '">' +
+        '<div class="cat-top"><span class="cat-name">' + escape(c.name) + ' <span class="cat-lv">LV ' + c.level + '</span>' +
+        (c.frozen ? ' <span class="chip frost">FROZEN</span>' : '') + '</span>' +
+        '<span class="cat-exp">' + num(c.exp) + ' / ' + num(need) + ' EXP ' +
+        '<button class="btn btn-sm" data-action="freeze" data-id="' + escape(c.id) + '">' +
+        (c.frozen ? 'Unfreeze' : 'Freeze') + '</button></span></div>' +
         '<div class="bar"><div class="bar-fill" style="width:' + Engine.progressPct(c).toFixed(1) + '%"></div></div>' +
       '</div>';
     }
@@ -93,7 +96,7 @@ var UI = (function () {
       out += '<div class="banner">PENALTY QUEST ACTIVE &mdash; Gold income is suspended until it is cleared.</div>';
     }
     out += panel('Status', 'Rank ' + rank, hero);
-    out += panel('Attributes', '', categoryBars(state));
+    out += panel('Attributes', 'frozen = no quests, no penalties', categoryBars(state));
 
     var perks = Perks.activePerks(state), pHtml = '';
     for (var p = 0; p < Perks.DEFS.length; p++) {
@@ -136,8 +139,10 @@ var UI = (function () {
     }
     return '<div class="' + cls + '">' +
       '<div class="quest-body"><div class="quest-text">' + escape(quest.text) + '</div>' +
+      (quest.how ? '<div class="quest-how">' + escape(quest.how) + '</div>' : '') +
       '<div class="quest-meta"><span class="quest-cat">' + escape(catName(state, quest.categoryId)) + '</span> &middot; ' +
-      num(quest.exp) + ' EXP' + (quest.isPenalty ? ' &middot; <span class="danger">PENALTY</span>' : '') + '</div></div>' +
+      num(quest.exp) + ' EXP &middot; needs ' + num(quest.target) + ' ' + escape(quest.unit || '') +
+      (quest.isPenalty ? ' &middot; <span class="danger">PENALTY</span>' : '') + '</div></div>' +
       '<div class="quest-prog">' + num(quest.progress) + ' / ' + num(quest.target) + ' ' + escape(quest.unit || '') + '</div>' +
       '<div class="quest-actions">' + actions + '</div></div>';
   }
@@ -410,6 +415,56 @@ var UI = (function () {
       '<div class="small"><label><input type="checkbox" data-action="toggle-sound"' + (state.settings.sound ? ' checked' : '') + '> Sound</label> &nbsp; ' +
       '<label><input type="checkbox" data-action="toggle-voice"' + (state.settings.systemVoice ? ' checked' : '') + '> System voice</label></div></label>');
 
+    // Quest template editor -------------------------------------------------
+    var disabled = state.disabledTemplates || [];
+    var rows = '', builtins = Quests.TEMPLATES, customs = state.customTemplates || [], i;
+    function tplRow(tpl, isCustom) {
+      var off = disabled.indexOf(tpl.id) !== -1;
+      var pools = isCustom ? (tpl.pools || ['daily', 'weekly']) : ['daily', 'weekly'];
+      return '<div class="card" style="margin-bottom:8px;' + (off ? 'opacity:.45' : '') + '">' +
+        '<div class="cat-top"><span class="cat-name">' + escape(tpl.text.replace('{t}', tpl.baseTarget)) + '</span>' +
+        '<span class="cat-exp">' + escape(catName(state, tpl.categoryId)) + ' &middot; ' + num(tpl.baseExp) + ' EXP</span></div>' +
+        (tpl.how ? '<div class="small muted">' + escape(tpl.how) + '</div>' : '') +
+        '<div class="small muted" style="margin-top:4px">' + pools.join(' + ') +
+        (isCustom ? ' &middot; yours' : ' &middot; built-in') + '</div>' +
+        '<div style="margin-top:8px">' +
+        '<button class="btn btn-sm" data-action="tpl-toggle" data-id="' + escape(tpl.id) + '">' + (off ? 'Enable' : 'Disable') + '</button> ' +
+        (isCustom ? '<button class="btn btn-sm btn-danger" data-action="tpl-remove" data-id="' + escape(tpl.id) + '">Delete</button>' : '') +
+        '</div></div>';
+    }
+    for (i = 0; i < customs.length; i++) rows += tplRow(customs[i], true);
+    for (i = 0; i < builtins.length; i++) rows += tplRow(builtins[i], false);
+
+    out += panel('Quest templates', customs.length + ' custom &middot; ' + builtins.length + ' built-in',
+      '<p class="small muted" style="margin-top:0">Daily and weekly quests are rolled from these. Write your own, ' +
+      'or switch off any you never want to see. Weekly versions use 5&times; the target and 4&times; the reward ' +
+      'unless you set them yourself.</p>' +
+      '<div class="row">' +
+        '<label class="field"><span>Quest text &mdash; use {t} where the number goes</span>' +
+        '<input id="tp-text" placeholder="Do {t} pull-ups"></label>' +
+        '<label class="field"><span>Category</span><select id="tp-cat">' + categoryOptions(state) + '</select></label>' +
+      '</div>' +
+      '<label class="field"><span>What counts?</span><input id="tp-how" placeholder="Total across the day, any grip."></label>' +
+      '<div class="row">' +
+        '<label class="field narrow"><span>Target</span><input id="tp-target" type="number" min="1" value="20"></label>' +
+        '<label class="field narrow"><span>Unit</span><input id="tp-unit" placeholder="reps"></label>' +
+        '<label class="field narrow"><span>EXP</span><input id="tp-exp" type="number" min="1" value="50"></label>' +
+        '<label class="field narrow"><span>Type</span><select id="tp-mode">' +
+          '<option value="count">Count</option><option value="time">Time (minutes)</option></select></label>' +
+        '<label class="field narrow"><span>Appears in</span><select id="tp-pools">' +
+          '<option value="daily,weekly">Daily + weekly</option>' +
+          '<option value="daily">Daily only</option>' +
+          '<option value="weekly">Weekly only</option></select></label>' +
+        '<div class="actions"><button class="btn btn-primary" data-action="tpl-add">Add template</button></div>' +
+      '</div>' +
+      '<div style="margin-top:14px">' + rows + '</div>');
+
+    out += panel('Developer', state.dev && state.dev.paused ? 'paused' : 'running',
+      '<p class="small muted" style="margin-top:0">Pausing suspends penalties, streak changes, and gates entirely. ' +
+      'Quests still roll and still pay out &mdash; you simply cannot lose anything. Use it while the app is being tuned.</p>' +
+      '<button class="btn ' + (state.dev && state.dev.paused ? 'btn-primary' : 'btn-danger') + '" data-action="toggle-pause">' +
+      (state.dev && state.dev.paused ? 'Resume the System' : 'Pause the System') + '</button>');
+
     out += panel('Save data', Store.available ? 'stored in this browser' : 'in memory only',
       '<div class="row"><div class="actions">' +
         '<button class="btn btn-primary" data-action="export">Export save</button> ' +
@@ -433,6 +488,10 @@ var UI = (function () {
     else if (screen === 'records') html = recordsScreen(state);
     else html = statusScreen(state);
 
+    if (state.dev && state.dev.paused) {
+      html = '<div class="banner paused">SYSTEM PAUSED &mdash; no penalties, no streak changes, no gates. ' +
+             '<button class="btn btn-sm" data-action="unpause">Resume</button></div>' + html;
+    }
     if (ctx && ctx.warning) html = '<div class="banner">' + escape(ctx.warning) + '</div>' + html;
     document.getElementById('screen').innerHTML = html;
     renderRail(state, screen);

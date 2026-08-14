@@ -82,7 +82,10 @@ var Cal = (function () {
     return state.calendar.restDaysUsed.indexOf(dateKey) !== -1;
   }
 
+  // 'paused' short-circuits everything: it is the dev switch that suspends
+  // penalties, streak changes, and gates while the app is being calibrated.
   function dayType(state, dateKey) {
+    if (state.dev && state.dev.paused) return 'paused';
     if (isUnable(state, dateKey)) return 'unable';
     if (isRest(state, dateKey)) return 'rest';
     return 'normal';

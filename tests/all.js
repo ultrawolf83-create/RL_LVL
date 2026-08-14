@@ -2,11 +2,11 @@
 
 function mkState(levels) {
   return { categories: [
-    { id: 'physical', name: 'Physical', level: levels[0], exp: 0 },
-    { id: 'academic', name: 'Academic', level: levels[1], exp: 0 },
-    { id: 'mind',     name: 'Mind',     level: levels[2], exp: 0 },
-    { id: 'personal', name: 'Personal', level: levels[3], exp: 0 }
-  ]};
+    { id: 'physical', name: 'Physical', level: levels[0], exp: 0, frozen: false },
+    { id: 'academic', name: 'Academic', level: levels[1], exp: 0, frozen: false },
+    { id: 'mind',     name: 'Mind',     level: levels[2], exp: 0, frozen: false },
+    { id: 'personal', name: 'Personal', level: levels[3], exp: 0, frozen: false }
+  ], customTemplates: [], disabledTemplates: [], dev: { paused: false } };
 }
 
 function availState() {
@@ -38,22 +38,23 @@ function seq(values) { var i = 0; return function () { return values[i++ % value
 // Engine --------------------------------------------------------------------
 
 t.group('engine: curve and levels');
-t.eq(Engine.expToNext(1), 100, 'expToNext lv1');
-t.eq(Engine.expToNext(10), 277, 'expToNext lv10');
-t.eq(Engine.expToNext(25), 1518, 'expToNext lv25');
-t.eq(Engine.expToNext(50), 25804, 'expToNext lv50');
+t.eq(Engine.expToNext(0), 100, 'expToNext lv0 — a fresh category needs 100');
+t.eq(Engine.expToNext(1), 112, 'expToNext lv1');
+t.eq(Engine.expToNext(10), 311, 'expToNext lv10');
+t.eq(Engine.expToNext(25), 1700, 'expToNext lv25');
+t.eq(Engine.expToNext(50), 28900, 'expToNext lv50');
 
-var c = { level: 1, exp: 0 };
+var c = { level: 0, exp: 0 };
 var r = Engine.awardExp(c, 50);
-t.eq([c.level, c.exp], [1, 50], 'award below threshold');
+t.eq([c.level, c.exp], [0, 50], 'award below threshold');
 t.eq(r.levelsGained, [], 'no level gained');
 
-c = { level: 1, exp: 0 };
+c = { level: 0, exp: 0 };
 r = Engine.awardExp(c, 100);
-t.eq([c.level, c.exp], [2, 0], 'exact boundary levels up');
-t.eq(r.levelsGained, [2], 'boundary reports one level');
+t.eq([c.level, c.exp], [1, 0], 'exact boundary levels up from 0 to 1');
+t.eq(r.levelsGained, [1], 'boundary reports one level');
 
-c = { level: 1, exp: 0 };
+c = { level: 0, exp: 0 };
 r = Engine.awardExp(c, 1000);
 t.eq(r.levelsGained.length >= 5, true, 'large award cascades multiple levels');
 t.eq(c.exp < Engine.expToNext(c.level), true, 'leftover exp below next threshold');
@@ -86,7 +87,8 @@ t.eq(Engine.computeExp({ baseRate: 1.0, amount: 100, intensity: 'normal', perkBo
 
 var st = mkState([3, 4, 2, 1]);
 t.eq(Engine.totalLevels(st), 10, 'total levels sums categories');
-t.eq(Engine.rankFor(4), 'E', 'fresh save is rank E');
+t.eq(Engine.totalLevels(mkState([0, 0, 0, 0])), 0, 'a fresh save starts at zero total levels');
+t.eq(Engine.rankFor(0), 'E', 'fresh save is rank E');
 t.eq(Engine.rankFor(10), 'D', 'rank D at 10');
 t.eq(Engine.rankFor(19), 'D', 'rank D below 20');
 t.eq(Engine.rankFor(20), 'C', 'rank C at 20');
@@ -202,12 +204,12 @@ t.eq(Cal.dayType(un, '2026-08-19'), 'normal', 'dayType reports normal');
 // Quests --------------------------------------------------------------------
 
 t.group('quests: scaling and rolling');
-t.eq(Quests.scaleTarget(30, 1), 30, 'target unscaled at lv1');
-t.eq(Quests.scaleTarget(30, 20), 64, 'target scales 6% per level');
-t.eq(Quests.scaleTarget(1, 1), 1, 'target floors at 1');
-t.eq(Quests.scaleExp(60, 1, 0), 60, 'exp unscaled at lv1');
-t.eq(Quests.scaleExp(60, 20, 0), 106, 'exp scales 4% per level');
-t.eq(Quests.scaleExp(60, 1, 0.15), 69, 'quest reward bonus applies');
+t.eq(Quests.scaleTarget(30, 0), 30, 'target unscaled at lv0');
+t.eq(Quests.scaleTarget(30, 20), 66, 'target scales 6% per level');
+t.eq(Quests.scaleTarget(1, 0), 1, 'target floors at 1');
+t.eq(Quests.scaleExp(60, 0, 0), 60, 'exp unscaled at lv0');
+t.eq(Quests.scaleExp(60, 20, 0), 108, 'exp scales 4% per level');
+t.eq(Quests.scaleExp(60, 0, 0.15), 69, 'quest reward bonus applies');
 
 var qs = availState();
 var daily = Quests.rollDaily(qs, '2026-08-14', seq([0.1, 0.4, 0.7, 0.2, 0.5, 0.9]));
@@ -415,6 +417,92 @@ t.eq(doneRes.questComplete, true, 'bossless quest completes on the last mileston
 t.eq(doneRes.exp, 250, 'bossless completion adds the payout');
 t.eq(q3.status, 'completed', 'status updated');
 
+t.group('quests: requirements are always explained');
+var everyTpl = Quests.TEMPLATES;
+var missingHow = everyTpl.filter(function (x) { return !x.how || x.how.length < 10; });
+t.eq(missingHow.map(function (x) { return x.id; }), [], 'every built-in template explains what counts');
+var rolledDaily = Quests.rollDaily(availState(), '2026-08-14', seq([0.1, 0.4, 0.7, 0.2, 0.5]));
+t.eq(rolledDaily.every(function (x) { return x.how && x.how.length > 10; }), true, 'rolled dailies carry their explanation');
+var rolledWeekly = Quests.rollWeekly(availState(), '2026-W33', seq([0.1, 0.4, 0.7, 0.2]));
+t.eq(rolledWeekly.every(function (x) { return x.how && x.how.length > 10; }), true, 'rolled weeklies carry their explanation');
+
+t.group('quests: pvp is a 25-match daily');
+var pvpTpl = everyTpl.filter(function (x) { return x.id === 'x-pvp'; })[0];
+t.eq(pvpTpl.baseTarget, 25, 'pvp daily asks for 25 matches');
+t.eq(pvpTpl.weeklyTarget, 100, 'pvp weekly is capped at 100, not 5x25');
+var pvpDaily = Quests.buildQuest(pvpTpl, 0, 0, '2026-08-14', 0, false);
+t.eq(pvpDaily.target, 25, 'built daily pvp target');
+var pvpWeekly = Quests.buildQuest(pvpTpl, 0, 0, '2026-W33', 0, true);
+t.eq(pvpWeekly.target, 100, 'built weekly pvp target overrides the 5x default');
+var workoutWeekly = Quests.buildQuest(everyTpl[0], 0, 0, '2026-W33', 0, true);
+t.eq(workoutWeekly.target, 150, 'templates without an override still use 5x');
+t.eq(workoutWeekly.exp, 240, 'and 4x reward');
+
+t.group('quests: frozen categories');
+var fz = availState();
+fz.categories[1].frozen = true;
+t.eq(Quests.isFrozen(fz, 'academic'), true, 'frozen flag read');
+t.eq(Quests.activeCategories(fz).length, 3, 'frozen category excluded from active list');
+var fzDaily = Quests.rollDaily(fz, '2026-08-14', seq([0.1, 0.4, 0.7, 0.2, 0.5, 0.9]));
+t.eq(fzDaily.some(function (x) { return x.categoryId === 'academic'; }), false, 'no academic dailies while frozen');
+var fzWeekly = Quests.rollWeekly(fz, '2026-W33', seq([0.1, 0.4, 0.7, 0.9, 0.2]));
+t.eq(fzWeekly.some(function (x) { return x.categoryId === 'academic'; }), false, 'no academic weeklies while frozen');
+
+var fzPen = penaltyState();
+fzPen.categories[1].frozen = true;
+fzPen.daily.quests = [q('physical', 100, true), q('academic', 200, false)];
+var fzRes = Quests.resolveDay(fzPen, '2026-08-13');
+t.eq(fzRes.losses.length, 0, 'a frozen categorys unfinished quest costs nothing');
+t.eq(fzPen.categories[1].exp, 200, 'frozen category loses no exp');
+t.eq(fzPen.player.streak, 7, 'frozen quests do not block a perfect day');
+
+var allFrozen = availState();
+allFrozen.categories.forEach(function (x) { x.frozen = true; });
+t.eq(Quests.rollDaily(allFrozen, '2026-08-14', seq([0.5])), [], 'everything frozen rolls no quests');
+t.eq(Quests.maybeOpenGate(allFrozen, '2026-08-14', 0, function () { return 0.01; }), null, 'no gate when everything is frozen');
+
+t.group('quests: dev pause');
+var pz = penaltyState();
+pz.dev = { paused: true };
+pz.daily.quests = [q('physical', 100, false), q('academic', 80, false)];
+t.eq(Cal.dayType(pz, '2026-08-13'), 'paused', 'pause overrides the day type');
+var pzRes = Quests.resolveDay(pz, '2026-08-13');
+t.eq(pzRes.skipped, true, 'paused skips resolution');
+t.eq(pzRes.reason, 'paused', 'reason reported as paused');
+t.eq(pz.categories[0].exp, 200, 'no exp lost while paused');
+t.eq(pz.player.streak, 6, 'streak frozen while paused');
+t.eq(pz.daily.penaltyQuest, null, 'no penalty quest while paused');
+t.eq(Quests.maybeOpenGate(pz, '2026-08-13', 0, function () { return 0.01; }), null, 'no gates while paused');
+pz.dev.paused = false;
+t.eq(Cal.dayType(pz, '2026-08-13'), 'normal', 'unpausing restores normal days');
+t.eq(Quests.resolveDay(pz, '2026-08-13').failed.length, 2, 'penalties resume after unpausing');
+
+t.group('quests: custom templates');
+var ct = availState();
+ct.customTemplates = [
+  { id: 'ct_pull', categoryId: 'physical', text: 'Do {t} pull-ups', how: 'Dead hang, full range.',
+    mode: 'count', unit: 'reps', baseTarget: 20, baseExp: 70, pools: ['daily'] },
+  { id: 'ct_wk',   categoryId: 'mind', text: 'Plan the week', how: 'Sit down and lay out seven days.',
+    mode: 'count', unit: 'sessions', baseTarget: 1, baseExp: 90, pools: ['weekly'] }
+];
+var dailyPool = Quests.allTemplates(ct, 'daily').map(function (x) { return x.id; });
+var weeklyPool = Quests.allTemplates(ct, 'weekly').map(function (x) { return x.id; });
+t.eq(dailyPool.indexOf('ct_pull') !== -1, true, 'custom daily template in the daily pool');
+t.eq(dailyPool.indexOf('ct_wk') === -1, true, 'weekly-only custom template kept out of the daily pool');
+t.eq(weeklyPool.indexOf('ct_wk') !== -1, true, 'custom weekly template in the weekly pool');
+t.eq(weeklyPool.indexOf('ct_pull') === -1, true, 'daily-only custom template kept out of the weekly pool');
+
+ct.disabledTemplates = ['x-pvp', 'ct_pull'];
+var afterDisable = Quests.allTemplates(ct, 'daily').map(function (x) { return x.id; });
+t.eq(afterDisable.indexOf('x-pvp') === -1, true, 'disabled built-in dropped');
+t.eq(afterDisable.indexOf('ct_pull') === -1, true, 'disabled custom dropped');
+t.eq(afterDisable.length, Quests.TEMPLATES.length - 1, 'everything else survives');
+
+var noPlaceholder = Quests.buildQuest(
+  { id: 'ct_x', categoryId: 'mind', text: 'Plan the week', mode: 'count', unit: 'sessions', baseTarget: 2, baseExp: 50, how: 'x' },
+  0, 0, '2026-08-14', 0, false);
+t.eq(noPlaceholder.text, 'Plan the week (2 sessions)', 'text without {t} gets the target appended');
+
 // Awards --------------------------------------------------------------------
 
 t.group('awards');
@@ -437,17 +525,36 @@ t.eq(Awards.byId('monarch').isTitle, true, 'monarch is equippable');
 
 t.group('store');
 var d = Store.defaults();
-t.eq(d.version, 1, 'defaults carry the schema version');
+t.eq(d.version, 2, 'defaults carry the schema version');
 t.eq(d.categories.length, 4, 'four starting categories');
 t.eq(d.categories[0].id, 'physical', 'physical first');
-t.eq(d.categories[0].level, 1, 'categories start at level 1');
+t.eq(d.categories[0].level, 0, 'categories start at level 0');
+t.eq(d.categories.every(function (x) { return x.level === 0; }), true, 'every category starts at level 0');
+t.eq(d.categories[1].frozen, true, 'academic starts frozen for summer break');
+t.eq(d.categories[0].frozen, false, 'physical starts active');
+t.eq(d.dev.paused, false, 'system starts running');
+t.eq(d.customTemplates, [], 'no custom templates on a fresh save');
 t.eq(d.categories[0].activities.length, 4, 'physical has four activities');
 t.eq(d.player.restDays.remaining, 3, 'three starting rest days');
 t.eq(Store.validate(d).ok, true, 'defaults validate');
 t.eq(Store.validate({}).ok, false, 'empty object rejected');
 t.eq(Store.validate({ version: 99, categories: [{ id: 'a', level: 1, exp: 0 }], player: {} }).ok, false, 'future version rejected');
-t.eq(Store.validate({ version: 1, categories: [], player: {} }).ok, false, 'empty categories rejected');
-t.eq(Store.validate({ version: 1, categories: [{ id: 'a' }], player: {} }).ok, false, 'malformed category rejected');
+t.eq(Store.validate({ version: 2, categories: [], player: {} }).ok, false, 'empty categories rejected');
+t.eq(Store.validate({ version: 2, categories: [{ id: 'a' }], player: {} }).ok, false, 'malformed category rejected');
+
+t.group('store: v1 to v2 migration');
+var old = { version: 1, player: { name: 'Hunter' }, categories: [
+  { id: 'physical', level: 12, exp: 40 }, { id: 'academic', level: 1, exp: 0 }
+]};
+var migrated = Store.migrate(old);
+t.eq(migrated.version, 2, 'version bumped');
+t.eq(migrated.categories[0].level, 11, 'a v1 lv12 becomes v2 lv11, preserving real progress');
+t.eq(migrated.categories[1].level, 0, 'a v1 lv1 becomes v2 lv0');
+t.eq(migrated.categories[0].exp, 40, 'exp untouched');
+t.eq(migrated.dev.paused, false, 'dev block added');
+t.eq(migrated.customTemplates, [], 'template arrays added');
+t.eq(migrated.categories[0].frozen, false, 'existing saves are not silently frozen');
+t.eq(Store.migrate(Store.defaults()).version, 2, 'migrating a v2 save is a no-op');
 
 var round = Store.importJSON(Store.exportJSON(d));
 t.eq(round.ok, true, 'export/import round-trips');

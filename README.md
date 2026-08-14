@@ -19,16 +19,40 @@ app. Leave the black console window open while you use it.
 Keep the whole folder together when you move it. `index.html` needs `css/` and
 `js/` beside it.
 
+## While you are still calibrating it
+
+**Records → Developer → Pause the System.** While paused nothing can be lost:
+no penalties, no streak breaks, no gates. Quests still roll and still pay out.
+A gold banner sits on every screen so you never forget it is on. Resume when the
+numbers feel right.
+
+## Frozen categories
+
+**Academic starts frozen**, because school has not started. A frozen category
+rolls no quests, takes no penalties, and cannot break your streak — but it keeps
+the levels you earned, and you can still log to it if you study over summer.
+
+Unfreeze it from the Status screen when term begins. It adds a quest for the
+current day immediately rather than making you wait for midnight.
+
 ## How it works
 
 **EXP** comes from two places: logging what you did, and clearing quests.
 Logged EXP is `rate × amount × intensity × perks × streak bonus`. Gold is 20% of
 EXP earned (28% with the Merchant perk).
 
-**Daily quests** roll fresh each day — one per category plus a wildcard, with
-targets that scale as you level. Leaving one unfinished costs 25% of its reward,
-breaks your streak, and issues a penalty quest that suspends Gold income until
-cleared. You never de-level.
+Every category starts at **LV 0** and needs 100 EXP to reach LV 1.
+
+**Daily quests** roll fresh each day — one per unfrozen category plus a wildcard,
+with targets that scale as you level. Each one states exactly what counts, so
+there is never a question of whether something qualifies. Leaving one unfinished
+costs 25% of its reward, breaks your streak, and issues a penalty quest that
+suspends Gold income until cleared. You never de-level.
+
+**Write your own quests** in Records → Quest templates. Set the text, category,
+target, unit, reward, and whether it appears in the daily pool, the weekly pool,
+or both. You can also switch off any built-in you never want to see. Weekly
+versions default to 5× the target and 4× the reward.
 
 **Unable days vs rest days.** Unable days are planned — declare a date range in
 Records before you travel, unlimited and free. Rest days are unplanned — three a
@@ -49,11 +73,15 @@ a large payout. Ignoring one costs nothing.
 **Perks** unlock automatically at Lv10/20/30 in each category and at Ranks C and
 A. They are derived from your levels, so they can never fall out of sync.
 
-## Back up your save
+## Saving
 
-Progress lives in your browser's local storage, which can be cleared by a browser
-reset or a privacy cleanup. Go to **Records → Export save** now and then and keep
-a copy. Import pastes it back.
+The app writes to storage **every second**, plus immediately when you close or
+switch away from the tab. It compares against the last write, so it only actually
+saves when something changed. Closing the browser will not cost you progress.
+
+That said, storage lives in your browser and can be wiped by a reset or a privacy
+cleanup. Go to **Records → Export save** now and then and keep a copy somewhere.
+Import pastes it back.
 
 ## Tuning it
 
@@ -63,7 +91,8 @@ Everything is plain files you can edit.
 |---|---|
 | How fast levels get harder | `js/engine.js` — `BASE` and `GROWTH` |
 | Perk effects and thresholds | `js/perks.js` — `DEFS` |
-| Quest wording, targets, rewards | `js/quests.js` — `TEMPLATES` |
+| Quest wording, targets, rewards | Records → Quest templates, or `js/quests.js` — `TEMPLATES` |
+| Autosave interval | `js/app.js` — `startAutosave` |
 | Penalty severity, gate odds | `js/quests.js` — `resolveDay`, `GATE_CHANCE` |
 | Categories, activities, EXP rates | `js/state.js` — `defaults()` (or edit in-app) |
 | Achievements | `js/awards.js` — `DEFS` |
@@ -71,6 +100,6 @@ Everything is plain files you can edit.
 
 ## Tests
 
-Open **`tests.html`** in the same browser. It runs 219 assertions against the
+Open **`tests.html`** in the same browser. It runs 269 assertions against the
 logic modules and prints `PASS n / FAIL n`. Run it after any edit to the files
 above — it will catch a mistuned curve or a broken penalty rule immediately.

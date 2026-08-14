@@ -1,37 +1,58 @@
 var Quests = (function () {
   'use strict';
 
+  // `how` answers "what actually counts?" so a quest is never ambiguous.
+  // `weeklyTarget` / `weeklyExp` override the default 5x / 4x weekly scaling
+  // for templates where a flat multiple would be absurd.
   var TEMPLATES = [
-    { id: 'p-workout',  categoryId: 'physical', text: 'Complete a {t}-minute workout',  mode: 'time',  unit: 'min',      baseTarget: 30, baseExp: 60 },
-    { id: 'p-pushups',  categoryId: 'physical', text: 'Do {t} push-ups',                mode: 'count', unit: 'reps',     baseTarget: 50, baseExp: 50 },
-    { id: 'p-cardio',   categoryId: 'physical', text: 'Get {t} minutes of cardio',      mode: 'time',  unit: 'min',      baseTarget: 20, baseExp: 45 },
-    { id: 'a-study',    categoryId: 'academic', text: 'Study for {t} minutes',          mode: 'time',  unit: 'min',      baseTarget: 45, baseExp: 70 },
-    { id: 'a-problems', categoryId: 'academic', text: 'Solve {t} problems',             mode: 'count', unit: 'problems', baseTarget: 10, baseExp: 60 },
-    { id: 'a-review',   categoryId: 'academic', text: 'Review notes for {t} minutes',   mode: 'time',  unit: 'min',      baseTarget: 20, baseExp: 40 },
-    { id: 'm-meditate', categoryId: 'mind',     text: 'Meditate for {t} minutes',       mode: 'time',  unit: 'min',      baseTarget: 10, baseExp: 40 },
-    { id: 'm-journal',  categoryId: 'mind',     text: 'Write {t} journal entry',        mode: 'count', unit: 'entries',  baseTarget: 1,  baseExp: 35 },
-    { id: 'm-focus',    categoryId: 'mind',     text: 'Deep focus block of {t} minutes',mode: 'time',  unit: 'min',      baseTarget: 25, baseExp: 55 },
-    { id: 'x-read',     categoryId: 'personal', text: 'Read {t} pages',                 mode: 'count', unit: 'pages',    baseTarget: 20, baseExp: 50 },
-    { id: 'x-notes',    categoryId: 'personal', text: 'Take notes on {t} chapter',      mode: 'count', unit: 'chapters', baseTarget: 1,  baseExp: 45 },
-    { id: 'x-pvp',      categoryId: 'personal', text: 'Play {t} PvP matches',           mode: 'count', unit: 'matches',  baseTarget: 5,  baseExp: 40 }
+    { id: 'p-workout',  categoryId: 'physical', text: 'Complete a {t}-minute workout', mode: 'time',  unit: 'min',      baseTarget: 30, baseExp: 60,
+      how: 'Any resistance or strength session. Count time actually working, not time in the gym.' },
+    { id: 'p-pushups',  categoryId: 'physical', text: 'Do {t} push-ups', mode: 'count', unit: 'reps', baseTarget: 50, baseExp: 50,
+      how: 'Total across the whole day. Split them into as many sets as you like.' },
+    { id: 'p-cardio',   categoryId: 'physical', text: 'Get {t} minutes of cardio', mode: 'time', unit: 'min', baseTarget: 20, baseExp: 45,
+      how: 'Running, cycling, swimming, rowing — anything holding your heart rate up for the full stretch.' },
+
+    { id: 'a-study',    categoryId: 'academic', text: 'Study for {t} minutes', mode: 'time', unit: 'min', baseTarget: 45, baseExp: 70,
+      how: 'Focused work on coursework, phone away. Breaks do not count toward the total.' },
+    { id: 'a-problems', categoryId: 'academic', text: 'Solve {t} problems', mode: 'count', unit: 'problems', baseTarget: 10, baseExp: 60,
+      how: 'Problems worked start to finish. One you got wrong still counts if you genuinely worked it.' },
+    { id: 'a-review',   categoryId: 'academic', text: 'Review notes for {t} minutes', mode: 'time', unit: 'min', baseTarget: 20, baseExp: 40,
+      how: 'Re-reading notes, running flashcards, or summarising a lecture you already sat through.' },
+
+    { id: 'm-meditate', categoryId: 'mind', text: 'Meditate for {t} minutes', mode: 'time', unit: 'min', baseTarget: 10, baseExp: 40,
+      how: 'Sitting, breathing, or a guided session. Unbroken time only.' },
+    { id: 'm-journal',  categoryId: 'mind', text: 'Write {t} journal entry', mode: 'count', unit: 'entries', baseTarget: 1, baseExp: 35,
+      how: 'One written entry of any length. A few honest sentences is enough.', weeklyTarget: 5, weeklyExp: 140 },
+    { id: 'm-focus',    categoryId: 'mind', text: 'Deep focus block of {t} minutes', mode: 'time', unit: 'min', baseTarget: 25, baseExp: 55,
+      how: 'One unbroken block on a single task. Picking up your phone ends the block.' },
+
+    { id: 'x-read',     categoryId: 'personal', text: 'Read {t} pages', mode: 'count', unit: 'pages', baseTarget: 20, baseExp: 50,
+      how: 'Pages of an actual book. Articles and feeds do not count.' },
+    { id: 'x-notes',    categoryId: 'personal', text: 'Take notes on {t} chapter', mode: 'count', unit: 'chapters', baseTarget: 1, baseExp: 45,
+      how: 'Written notes in your own words — summary, argument, or takeaways. Highlighting is not notes.',
+      weeklyTarget: 4, weeklyExp: 180 },
+    { id: 'x-pvp',      categoryId: 'personal', text: 'Play {t} PvP matches', mode: 'count', unit: 'matches', baseTarget: 25, baseExp: 110,
+      how: 'Matches played to completion. Wins and losses both count.',
+      weeklyTarget: 100, weeklyExp: 400 }
   ];
 
   var GATE_CHANCE = 0.12;
   var GATE_NAMES = ['Lesser Gate', 'Hollow Gate', 'Crimson Gate', 'Frozen Gate', 'Shadow Gate'];
 
+  // Levels are 0-indexed, so a LV 0 category gets exactly the base target.
   function scaleTarget(base, level) {
-    return Math.max(1, Math.round(base * (1 + 0.06 * (level - 1))));
+    return Math.max(1, Math.round(base * (1 + 0.06 * level)));
   }
 
   function scaleExp(base, level, bonus) {
-    return Math.round(base * (1 + 0.04 * (level - 1)) * (1 + (bonus || 0)));
+    return Math.round(base * (1 + 0.04 * level) * (1 + (bonus || 0)));
   }
 
   function levelOf(state, categoryId) {
     for (var i = 0; i < state.categories.length; i++) {
       if (state.categories[i].id === categoryId) return state.categories[i].level;
     }
-    return 1;
+    return 0;
   }
 
   function categoryById(state, id) {
@@ -39,75 +60,117 @@ var Quests = (function () {
     return null;
   }
 
-  function buildQuest(tpl, level, bonus, dateKey, salt) {
-    var target = scaleTarget(tpl.baseTarget, level);
+  function isFrozen(state, categoryId) {
+    var c = categoryById(state, categoryId);
+    return !!(c && c.frozen);
+  }
+
+  // Categories that currently generate quests and can be penalised.
+  function activeCategories(state) {
+    var out = [];
+    for (var i = 0; i < state.categories.length; i++) {
+      if (!state.categories[i].frozen) out.push(state.categories[i]);
+    }
+    return out;
+  }
+
+  // Built-ins plus the player's own templates, minus anything switched off.
+  function allTemplates(state, pool) {
+    var disabled = (state && state.disabledTemplates) || [];
+    var custom = (state && state.customTemplates) || [];
+    var out = [], i;
+    for (i = 0; i < TEMPLATES.length; i++) {
+      if (disabled.indexOf(TEMPLATES[i].id) !== -1) continue;
+      out.push(TEMPLATES[i]);
+    }
+    for (i = 0; i < custom.length; i++) {
+      if (disabled.indexOf(custom[i].id) !== -1) continue;
+      if (pool && custom[i].pools && custom[i].pools.indexOf(pool) === -1) continue;
+      out.push(custom[i]);
+    }
+    return out;
+  }
+
+  function buildQuest(tpl, level, bonus, dateKey, salt, weekly) {
+    var baseTarget = weekly ? (tpl.weeklyTarget || tpl.baseTarget * 5) : tpl.baseTarget;
+    var baseExp    = weekly ? (tpl.weeklyExp    || tpl.baseExp * 4)    : tpl.baseExp;
+    var target = scaleTarget(baseTarget, level);
+    var text = tpl.text.indexOf('{t}') === -1
+      ? tpl.text + ' (' + target + ' ' + (tpl.unit || '') + ')'
+      : tpl.text.replace('{t}', target);
     return {
       id: 'q_' + dateKey + '_' + tpl.id + '_' + (salt || 0),
       templateId: tpl.id,
       categoryId: tpl.categoryId,
-      text: tpl.text.replace('{t}', target),
+      text: text,
+      how: tpl.how || '',
       target: target,
       progress: 0,
       mode: tpl.mode,
       unit: tpl.unit,
-      exp: scaleExp(tpl.baseExp, level, bonus),
+      exp: scaleExp(baseExp, level, bonus),
       done: false
     };
   }
 
   function pick(list, rng) { return list[Math.floor(rng() * list.length)]; }
 
-  function templatesFor(categoryId, exclude) {
-    var out = [];
-    for (var i = 0; i < TEMPLATES.length; i++) {
-      if (TEMPLATES[i].categoryId === categoryId && exclude.indexOf(TEMPLATES[i].id) === -1) out.push(TEMPLATES[i]);
+  function templatesFor(state, categoryId, exclude, pool) {
+    var pool_ = allTemplates(state, pool), out = [];
+    for (var i = 0; i < pool_.length; i++) {
+      if (pool_[i].categoryId === categoryId && exclude.indexOf(pool_[i].id) === -1) out.push(pool_[i]);
     }
     return out;
   }
 
-  function unusedTemplates(exclude) {
-    var out = [];
-    for (var i = 0; i < TEMPLATES.length; i++) if (exclude.indexOf(TEMPLATES[i].id) === -1) out.push(TEMPLATES[i]);
+  function unusedTemplates(state, exclude, pool) {
+    var pool_ = allTemplates(state, pool), out = [];
+    for (var i = 0; i < pool_.length; i++) {
+      if (exclude.indexOf(pool_[i].id) === -1 && !isFrozen(state, pool_[i].categoryId)) out.push(pool_[i]);
+    }
     return out;
   }
 
   function rollDaily(state, dateKey, rng) {
     var r = rng || Math.random;
+    var cats = activeCategories(state);
+    if (!cats.length) return [];
     var want = Perks.dailyQuestCount(state);
-    var used = [], out = [];
-    for (var i = 0; i < state.categories.length && out.length < want; i++) {
-      var cid = state.categories[i].id;
-      var pool = templatesFor(cid, used);
-      if (!pool.length) continue;
-      var tpl = pick(pool, r);
+    var used = [], out = [], i;
+    for (i = 0; i < cats.length && out.length < want; i++) {
+      var cid = cats[i].id;
+      var tpls = templatesFor(state, cid, used, 'daily');
+      if (!tpls.length) continue;
+      var tpl = pick(tpls, r);
       used.push(tpl.id);
-      out.push(buildQuest(tpl, levelOf(state, cid), Perks.questRewardBonus(state, cid), dateKey, out.length));
+      out.push(buildQuest(tpl, levelOf(state, cid), Perks.questRewardBonus(state, cid), dateKey, out.length, false));
     }
-    while (out.length < want) {
-      var cat = pick(state.categories, r);
-      var wpool = templatesFor(cat.id, used);
-      if (!wpool.length) wpool = unusedTemplates(used);
+    var guard = 0;
+    while (out.length < want && guard++ < 50) {
+      var cat = pick(cats, r);
+      var wpool = templatesFor(state, cat.id, used, 'daily');
+      if (!wpool.length) wpool = unusedTemplates(state, used, 'daily');
       if (!wpool.length) break;
       var wt = pick(wpool, r);
       used.push(wt.id);
-      out.push(buildQuest(wt, levelOf(state, wt.categoryId), Perks.questRewardBonus(state, wt.categoryId), dateKey, out.length));
+      out.push(buildQuest(wt, levelOf(state, wt.categoryId), Perks.questRewardBonus(state, wt.categoryId), dateKey, out.length, false));
     }
     return out;
   }
 
   function rollWeekly(state, wk, rng) {
     var r = rng || Math.random;
-    var used = [], out = [];
-    while (out.length < 3) {
-      var cat = pick(state.categories, r);
-      var pool = templatesFor(cat.id, used);
-      if (!pool.length) pool = unusedTemplates(used);
-      if (!pool.length) break;
-      var tpl = pick(pool, r);
+    var cats = activeCategories(state);
+    if (!cats.length) return [];
+    var used = [], out = [], guard = 0;
+    while (out.length < 3 && guard++ < 50) {
+      var cat = pick(cats, r);
+      var tpls = templatesFor(state, cat.id, used, 'weekly');
+      if (!tpls.length) tpls = unusedTemplates(state, used, 'weekly');
+      if (!tpls.length) break;
+      var tpl = pick(tpls, r);
       used.push(tpl.id);
-      var big = { id: tpl.id, categoryId: tpl.categoryId, text: tpl.text, mode: tpl.mode, unit: tpl.unit,
-                  baseTarget: tpl.baseTarget * 5, baseExp: tpl.baseExp * 4 };
-      var quest = buildQuest(big, levelOf(state, tpl.categoryId), Perks.questRewardBonus(state, tpl.categoryId), wk, out.length);
+      var quest = buildQuest(tpl, levelOf(state, tpl.categoryId), Perks.questRewardBonus(state, tpl.categoryId), wk, out.length, true);
       quest.weekly = true;
       out.push(quest);
     }
@@ -142,11 +205,11 @@ var Quests = (function () {
     var used = [];
     for (var j = 0; j < list.length; j++) used.push(list[j].templateId);
     var cid = list[idx].categoryId;
-    var pool = templatesFor(cid, used);
-    if (!pool.length) return { ok: false, error: 'No other quests available in that category.' };
-    var tpl = pick(pool, r);
+    var tpls = templatesFor(state, cid, used, 'daily');
+    if (!tpls.length) return { ok: false, error: 'No other quests available in that category.' };
+    var tpl = pick(tpls, r);
     if (p.free > 0) p.free -= 1; else p.purchased -= 1;
-    list[idx] = buildQuest(tpl, levelOf(state, cid), Perks.questRewardBonus(state, cid), state.daily.date, idx);
+    list[idx] = buildQuest(tpl, levelOf(state, cid), Perks.questRewardBonus(state, cid), state.daily.date, idx, false);
     return { ok: true };
   }
 
@@ -163,9 +226,12 @@ var Quests = (function () {
                streakBroken: false, streakSaved: false, perfect: false };
     }
     var quests = state.daily.quests || [];
-    var failed = [], losses = [];
+    var failed = [], losses = [], counted = 0;
     var streakBefore = state.player.streak;
     for (var i = 0; i < quests.length; i++) {
+      // A category frozen since the roll no longer counts for or against you.
+      if (isFrozen(state, quests[i].categoryId)) continue;
+      counted++;
       if (quests[i].done) continue;
       failed.push(quests[i]);
       var cat = categoryById(state, quests[i].categoryId);
@@ -174,7 +240,7 @@ var Quests = (function () {
       losses.push({ categoryId: cat.id, amount: removed });
     }
     if (!failed.length) {
-      if (quests.length) {
+      if (counted) {
         state.player.streak += 1;
         if (state.player.streak > (state.player.bestStreak || 0)) state.player.bestStreak = state.player.streak;
         state.stats.daysPerfect = (state.stats.daysPerfect || 0) + 1;
@@ -195,18 +261,16 @@ var Quests = (function () {
     var pq = {
       id: 'pq_' + dateKey, templateId: worst.templateId, categoryId: worst.categoryId,
       text: worst.text.replace(/\d+/, String(newTarget)),
+      how: worst.how || '',
       target: newTarget, progress: 0,
       mode: worst.mode, unit: worst.unit, exp: worst.exp, done: false, isPenalty: true
     };
     state.daily.penaltyQuest = pq;
-    // Recorded so a retroactive rest day can undo exactly this penalty.
     state.lastPenalty = { date: dateKey, losses: losses, streakBefore: streakBefore, streakSaved: saved };
     return { skipped: false, reason: 'failed', losses: losses, failed: failed, penaltyQuest: pq,
              streakBroken: !saved, streakSaved: saved, perfect: false };
   }
 
-  // Undo the penalty recorded for dateKey. Used when a rest day is spent
-  // retroactively on yesterday.
   function revertPenalty(state, dateKey) {
     var lp = state.lastPenalty;
     if (!lp || lp.date !== dateKey) return { ok: false, refunded: 0 };
@@ -228,6 +292,7 @@ var Quests = (function () {
     var losses = [];
     for (var i = 0; i < quests.length; i++) {
       if (quests[i].done) continue;
+      if (isFrozen(state, quests[i].categoryId)) continue;
       var cat = categoryById(state, quests[i].categoryId);
       if (!cat) continue;
       var removed = Engine.deductExp(cat, penaltyFor(state, quests[i]));
@@ -241,21 +306,25 @@ var Quests = (function () {
   function maybeOpenGate(state, dateKey, nowMs, rng) {
     if (state.gate) return null;
     if (Cal.dayType(state, dateKey) !== 'normal') return null;
+    var cats = activeCategories(state);
+    if (!cats.length) return null;
     var r = rng || Math.random;
     if (r() >= GATE_CHANCE) return null;
     var rank = Engine.rankFor(Engine.totalLevels(state));
     var mult = 1 + 0.35 * Engine.rankIndex(rank);
     var tasks = [], used = [];
     for (var i = 0; i < 3; i++) {
-      var cat = pick(state.categories, r);
-      var pool = templatesFor(cat.id, used);
-      if (!pool.length) pool = unusedTemplates(used);
-      if (!pool.length) pool = TEMPLATES;
-      var tpl = pick(pool, r);
+      var cat = pick(cats, r);
+      var tpls = templatesFor(state, cat.id, used, 'daily');
+      if (!tpls.length) tpls = unusedTemplates(state, used, 'daily');
+      if (!tpls.length) break;
+      var tpl = pick(tpls, r);
       used.push(tpl.id);
       var target = scaleTarget(tpl.baseTarget, levelOf(state, tpl.categoryId));
-      tasks.push({ text: tpl.text.replace('{t}', target), done: false });
+      var text = tpl.text.indexOf('{t}') === -1 ? tpl.text + ' (' + target + ')' : tpl.text.replace('{t}', target);
+      tasks.push({ text: text, how: tpl.how || '', done: false });
     }
+    if (tasks.length < 3) return null;
     return {
       id: 'gate_' + nowMs,
       name: pick(GATE_NAMES, r),
@@ -343,6 +412,7 @@ var Quests = (function () {
   return {
     TEMPLATES: TEMPLATES, GATE_CHANCE: GATE_CHANCE,
     scaleTarget: scaleTarget, scaleExp: scaleExp, buildQuest: buildQuest,
+    allTemplates: allTemplates, activeCategories: activeCategories, isFrozen: isFrozen,
     rollDaily: rollDaily, rollWeekly: rollWeekly, addProgress: addProgress,
     autoAdvance: autoAdvance, rerollQuest: rerollQuest,
     resolveDay: resolveDay, resolveWeek: resolveWeek, revertPenalty: revertPenalty,
