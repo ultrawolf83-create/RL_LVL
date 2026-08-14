@@ -3,7 +3,11 @@ var App = (function () {
 
   var state = null;
   var screen = 'status';
-  var ctx = { warning: null, logCat: null };
+  var now = new Date();
+  var ctx = {
+    warning: null, logCat: null,
+    calYear: now.getFullYear(), calMonth: now.getMonth(), calSelected: null
+  };
   var levelQueue = [];
   var tickHandle = null;
 
@@ -98,13 +102,23 @@ var App = (function () {
     UI.levelUpOverlay(next.name, next.level, flushLevelUps);
   }
 
-  function grantExp(categoryId, amount) {
+  // EXP credited to a section also credits its parent category, so a section
+  // is a second track through the same work rather than a competing one.
+  function grantExp(categoryId, amount, subId) {
     var cat = categoryById(categoryId);
     if (!cat || amount <= 0) return;
     var res = Engine.awardExp(cat, amount);
     state.stats.totalExp += res.gained;
-    for (var i = 0; i < res.levelsGained.length; i++) {
+    var i;
+    for (i = 0; i < res.levelsGained.length; i++) {
       levelQueue.push({ name: cat.name, level: res.levelsGained[i] });
+    }
+    var sub = Quests.subById(state, categoryId, subId);
+    if (sub) {
+      var sres = Engine.awardExp(sub, amount);
+      for (i = 0; i < sres.levelsGained.length; i++) {
+        levelQueue.push({ name: cat.name + ' / ' + sub.name, level: sres.levelsGained[i] });
+      }
     }
   }
 
@@ -136,6 +150,7 @@ var App = (function () {
 
     if (last && last !== today && state.daily.quests.length) {
       var res = Quests.resolveDay(state, last);
+      Cal.recordDayResult(state, last, res);
       if (res.skipped && res.reason === 'paused') {
         // Deliberately silent: the pause banner already says so on every screen.
       } else if (res.skipped) {
@@ -211,14 +226,15 @@ var App = (function () {
     });
     var gold = goldFor(exp);
 
-    grantExp(f.categoryId, exp);
+    grantExp(f.categoryId, exp, f.subId);
     state.player.gold += gold;
     state.stats.sessionsLogged += 1;
 
     state.log.push({
       id: 'lg_' + Date.now() + '_' + state.log.length,
       ts: Date.now(), forDate: forDate,
-      categoryId: f.categoryId, activityId: act.id, activityName: act.name,
+      categoryId: f.categoryId, subId: f.subId || null,
+      activityId: act.id, activityName: act.name,
       amount: f.amount, unit: act.unit, intensity: f.intensity,
       note: f.note || '', exp: exp, gold: gold, backdated: backdated
     });
@@ -245,7 +261,7 @@ var App = (function () {
     var total = 0;
     for (var j = 0; j < list.length; j++) {
       if (wasDone[j] || !list[j].done) continue;
-      grantExp(list[j].categoryId, list[j].exp);
+      grantExp(list[j].categoryId, list[j].exp, list[j].subId);
       state.player.gold += goldFor(list[j].exp);
       total += list[j].exp;
     }
@@ -255,13 +271,14 @@ var App = (function () {
 
   // Timer --------------------------------------------------------------------
 
-  function startTimer(categoryId, activityId, intensity) {
+  function startTimer(categoryId, activityId, intensity, subId) {
     var act = activityById(categoryId, activityId);
     if (!act) { UI.toast('Pick an activity first.', 'bad'); return; }
     if (act.mode !== 'time') { UI.toast('The timer only works on time-based activities.', 'bad'); return; }
+    var sub = Quests.subById(state, categoryId, subId);
     state.timer = {
-      categoryId: categoryId, activityId: activityId, intensity: intensity,
-      label: act.name, startedAt: Date.now()
+      categoryId: categoryId, activityId: activityId, intensity: intensity, subId: subId || null,
+      label: act.name + (sub ? ' — ' + sub.name : ''), startedAt: Date.now()
     };
     save(); paint(); startTick();
   }
@@ -275,8 +292,8 @@ var App = (function () {
     var minutes = Math.floor(elapsedMs / 60000);
     if (elapsedMs < 60000) { save(); paint(); UI.toast('Under a minute, so nothing was logged.', ''); return; }
     if (minutes > (state.stats.longestFocusMin || 0)) state.stats.longestFocusMin = minutes;
-    logActivity({ categoryId: t.categoryId, activityId: t.activityId, amount: minutes,
-                  intensity: t.intensity, note: 'focus session' });
+    logActivity({ categoryId: t.categoryId, subId: t.subId, activityId: t.activityId,
+                  amount: minutes, intensity: t.intensity, note: 'focus session' });
   }
 
   function startTick() {
@@ -316,7 +333,7 @@ var App = (function () {
     var was = quest.done;
     Quests.addProgress(quest, amount === 'all' ? quest.target : amount);
     if (!was && quest.done) {
-      grantExp(quest.categoryId, quest.exp);
+      grantExp(quest.categoryId, quest.exp, quest.subId);
       var gold = goldFor(quest.exp);
       state.player.gold += gold;
       sfx.complete();
@@ -427,11 +444,12 @@ var App = (function () {
     'tm-cat': function (el) { ctx.logCat = el.value; paint(); },
 
     'log-add': function () {
-      logActivity({ categoryId: val('lg-cat'), activityId: val('lg-act'), amount: numVal('lg-amt'),
-                    intensity: val('lg-int'), forDate: val('lg-date'), note: val('lg-note') });
+      logActivity({ categoryId: val('lg-cat'), subId: val('lg-sub'), activityId: val('lg-act'),
+                    amount: numVal('lg-amt'), intensity: val('lg-int'),
+                    forDate: val('lg-date'), note: val('lg-note') });
     },
 
-    'timer-start':  function () { startTimer(val('tm-cat'), val('tm-act'), val('tm-int')); },
+    'timer-start':  function () { startTimer(val('tm-cat'), val('tm-act'), val('tm-int'), val('tm-sub')); },
     'timer-stop':   function () { stopTimer(false); },
     'timer-cancel': function () { stopTimer(true); },
 
@@ -500,6 +518,91 @@ var App = (function () {
       save(); paint();
     },
 
+    // Calendar ---------------------------------------------------------------
+
+    'cal-prev': function () {
+      var s = Cal.shiftMonth(ctx.calYear, ctx.calMonth, -1);
+      ctx.calYear = s.year; ctx.calMonth = s.month; paint();
+    },
+    'cal-next': function () {
+      var s = Cal.shiftMonth(ctx.calYear, ctx.calMonth, 1);
+      ctx.calYear = s.year; ctx.calMonth = s.month; paint();
+    },
+    'cal-today': function () {
+      var d = new Date();
+      ctx.calYear = d.getFullYear(); ctx.calMonth = d.getMonth();
+      ctx.calSelected = Cal.todayKey(); paint();
+    },
+    'cal-pick': function (el) {
+      var date = el.getAttribute('data-date');
+      ctx.calSelected = (ctx.calSelected === date) ? null : date;
+      paint();
+    },
+    'rest-on':    function (el) { spendRest(el.getAttribute('data-date')); },
+    'unable-on':  function (el) {
+      var date = el.getAttribute('data-date');
+      var res = Cal.addUnableRange(state, date, date, '', Cal.todayKey());
+      if (!res.ok) { UI.toast(res.error, 'bad'); return; }
+      say('Unable day recorded for ' + date + '.', 'Marked unable.', 'good');
+      save(); flush(); paint();
+    },
+    'unable-off': function (el) {
+      var date = el.getAttribute('data-date');
+      var ranges = state.calendar.unableRanges, hit = null;
+      for (var i = 0; i < ranges.length; i++) {
+        if (Cal.compare(date, ranges[i].start) >= 0 && Cal.compare(date, ranges[i].end) <= 0) hit = ranges[i];
+      }
+      if (!hit) { UI.toast('That day is not in an unable range.', 'bad'); return; }
+      var res = Cal.removeUnableRange(state, hit.id, Cal.todayKey());
+      if (!res.ok) { UI.toast(res.error, 'bad'); return; }
+      say('Unable range cancelled.', 'Unable range removed.', '');
+      save(); flush(); paint();
+    },
+
+    // Sections ---------------------------------------------------------------
+
+    'sub-add': function () {
+      var name = val('sb-name').trim();
+      if (!name) { UI.toast('Name the section first.', 'bad'); return; }
+      var cat = categoryById(val('sb-cat'));
+      if (!cat) return;
+      cat.subs = cat.subs || [];
+      for (var i = 0; i < cat.subs.length; i++) {
+        if (cat.subs[i].name.toLowerCase() === name.toLowerCase()) {
+          UI.toast(cat.name + ' already has a section called ' + cat.subs[i].name + '.', 'bad');
+          return;
+        }
+      }
+      cat.subs.push({ id: 'sb_' + Date.now().toString(36), name: name, level: 0, exp: 0, frozen: false });
+      say(name + ' registered under ' + cat.name + '.', 'Added ' + name + '.', 'good');
+      save(); flush(); paint();
+    },
+
+    'sub-freeze': function (el) {
+      var sub = Quests.subById(state, el.getAttribute('data-cat'), el.getAttribute('data-id'));
+      if (!sub) return;
+      sub.frozen = !sub.frozen;
+      say(sub.name + (sub.frozen ? ' frozen.' : ' unfrozen.'), sub.name + (sub.frozen ? ' frozen' : ' unfrozen'), 'info');
+      save(); flush(); paint();
+    },
+
+    'sub-remove': function (el) {
+      var cat = categoryById(el.getAttribute('data-cat'));
+      var id = el.getAttribute('data-id');
+      if (!cat) return;
+      var sub = Quests.subById(state, cat.id, id);
+      if (!sub) return;
+      if (!window.confirm('Delete ' + sub.name + '? Its level and EXP are lost. Log history is kept.')) return;
+      cat.subs = cat.subs.filter(function (s) { return s.id !== id; });
+      state.customTemplates = (state.customTemplates || []).filter(function (t) { return t.subId !== id; });
+      save(); flush(); paint();
+    },
+
+    'tp-cat': function (el) {
+      var box = document.getElementById('tp-sub');
+      if (box) box.innerHTML = Screens.subOptions(state, el.value);
+    },
+
     'freeze': function (el) {
       var cat = Quests.categoryById(state, el.getAttribute('data-id'));
       if (!cat) return;
@@ -558,6 +661,7 @@ var App = (function () {
       state.customTemplates.push({
         id: 'ct_' + Date.now().toString(36),
         categoryId: val('tp-cat'),
+        subId: val('tp-sub') || null,
         text: text,
         how: val('tp-how').trim(),
         mode: mode,

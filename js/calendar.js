@@ -133,7 +133,73 @@ var Cal = (function () {
     return { ok: true };
   }
 
+  // Calendar grid -----------------------------------------------------------
+
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
+                'July', 'August', 'September', 'October', 'November', 'December'];
+
+  // Monday-first grid, padded with nulls so every row holds seven cells.
+  function monthGrid(year, monthIndex) {
+    var first = new Date(year, monthIndex, 1);
+    var pad = (first.getDay() + 6) % 7;
+    var days = new Date(year, monthIndex + 1, 0).getDate();
+    var cells = [], i;
+    for (i = 0; i < pad; i++) cells.push(null);
+    for (i = 1; i <= days; i++) cells.push(toKey(new Date(year, monthIndex, i)));
+    while (cells.length % 7 !== 0) cells.push(null);
+    return cells;
+  }
+
+  function monthLabel(year, monthIndex) { return MONTHS[monthIndex] + ' ' + year; }
+
+  function shiftMonth(year, monthIndex, delta) {
+    var d = new Date(year, monthIndex + delta, 1);
+    return { year: d.getFullYear(), month: d.getMonth() };
+  }
+
+  // Everything the calendar needs to colour and label one day.
+  function daySummary(state, dateKey) {
+    var exp = 0, gold = 0, entries = 0, byCat = {};
+    for (var i = 0; i < state.log.length; i++) {
+      var e = state.log[i];
+      if (e.forDate !== dateKey) continue;
+      exp += e.exp; gold += e.gold; entries++;
+      byCat[e.categoryId] = (byCat[e.categoryId] || 0) + e.exp;
+    }
+    var result = (state.dayResults || {})[dateKey] || null;
+    var type = dayType(state, dateKey);
+    var today = todayKey();
+    if (dateKey === today && type === 'normal') {
+      var quests = (state.daily && state.daily.date === today) ? state.daily.quests : [];
+      var cleared = 0;
+      for (var q = 0; q < quests.length; q++) if (quests[q].done) cleared++;
+      result = { cleared: cleared, total: quests.length, failed: false, live: true };
+    }
+    return {
+      date: dateKey, exp: exp, gold: gold, entries: entries, byCat: byCat,
+      type: type, result: result,
+      isToday: dateKey === today,
+      isFuture: compare(dateKey, today) > 0
+    };
+  }
+
+  function recordDayResult(state, dateKey, res) {
+    state.dayResults = state.dayResults || {};
+    var quests = (state.daily && state.daily.quests) || [];
+    var cleared = 0;
+    for (var i = 0; i < quests.length; i++) if (quests[i].done) cleared++;
+    var lost = 0;
+    for (var j = 0; j < (res.losses || []).length; j++) lost += res.losses[j].amount;
+    state.dayResults[dateKey] = {
+      cleared: cleared, total: quests.length,
+      failed: !!(res.failed && res.failed.length),
+      skipped: !!res.skipped, reason: res.reason || null, lost: lost
+    };
+  }
+
   return {
+    MONTHS: MONTHS, monthGrid: monthGrid, monthLabel: monthLabel, shiftMonth: shiftMonth,
+    daySummary: daySummary, recordDayResult: recordDayResult,
     parseKey: parseKey, toKey: toKey, todayKey: todayKey, monthKey: monthKey, weekKey: weekKey,
     addDays: addDays, compare: compare, daysBetween: daysBetween, ensureReserves: ensureReserves,
     normalizeRanges: normalizeRanges, isUnable: isUnable, isRest: isRest, dayType: dayType,

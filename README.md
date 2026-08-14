@@ -26,6 +26,31 @@ no penalties, no streak breaks, no gates. Quests still roll and still pay out.
 A gold banner sits on every screen so you never forget it is on. Resume when the
 numbers feel right.
 
+## Sections
+
+A category can be split into the things you actually work on — Math and Science
+under Academic, Lifting and Running under Physical. Add them from the Status
+screen.
+
+A section keeps **its own level and EXP**. Logging 45 minutes to Math levels both
+Math and Academic, so a section is a second view of the same work rather than a
+competitor for it. Miss a section quest and both tracks pay the penalty.
+
+Hunter Rank is still derived from the four top-level categories only, so adding
+sections can never inflate your rank.
+
+Sections can be frozen individually, and a frozen parent freezes all of its
+sections. Point a custom quest template at a section to make it a section quest.
+
+## Calendar
+
+Its own screen. Every day is coloured by what happened: green for all quests
+cleared, blue for partly cleared, red for missed, gold for a rest day, cyan for
+an unable day. Click any day to see what you logged and how the day resolved.
+
+The calendar is also where you manage availability. Click a future day to mark it
+unable; click today or yesterday to spend a rest day.
+
 ## Frozen categories
 
 **Academic starts frozen**, because school has not started. A frozen category
@@ -54,8 +79,8 @@ target, unit, reward, and whether it appears in the daily pool, the weekly pool,
 or both. You can also switch off any built-in you never want to see. Weekly
 versions default to 5× the target and 4× the reward.
 
-**Unable days vs rest days.** Unable days are planned — declare a date range in
-Records before you travel, unlimited and free. Rest days are unplanned — three a
+**Unable days vs rest days.** Unable days are planned — click a future day on the
+Calendar before you travel, unlimited and free. Rest days are unplanned — three a
 month, usable on today or yesterday. Spending one on yesterday refunds the EXP
 and restores your streak. Both freeze the streak rather than resetting it.
 
@@ -97,9 +122,10 @@ Everything is plain files you can edit.
 | Categories, activities, EXP rates | `js/state.js` — `defaults()` (or edit in-app) |
 | Achievements | `js/awards.js` — `DEFS` |
 | Colors and layout | `css/system.css` |
+| Screen markup | `js/screens.js` |
 
 ## Tests
 
-Open **`tests.html`** in the same browser. It runs 269 assertions against the
+Open **`tests.html`** in the same browser. It runs 304 assertions against the
 logic modules and prints `PASS n / FAIL n`. Run it after any edit to the files
 above — it will catch a mistuned curve or a broken penalty rule immediately.

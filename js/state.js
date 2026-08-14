@@ -3,7 +3,7 @@ var Store = (function () {
 
   var KEY = 'rl_lvl_save';
   var CORRUPT_KEY = 'rl_lvl_save_corrupt';
-  var VERSION = 2;
+  var VERSION = 3;
 
   var available = (function () {
     try {
@@ -15,7 +15,8 @@ var Store = (function () {
   })();
 
   function cat(id, name, icon, activities, frozen) {
-    return { id: id, name: name, icon: icon, level: 0, exp: 0, frozen: !!frozen, activities: activities };
+    return { id: id, name: name, icon: icon, level: 0, exp: 0, frozen: !!frozen,
+             activities: activities, subs: [] };
   }
 
   function act(id, name, mode, rate, unit) {
@@ -77,6 +78,7 @@ var Store = (function () {
         purchases: []
       },
       unlocked: [],
+      dayResults: {},
       dev: { paused: false },
       customTemplates: [],
       disabledTemplates: [],
@@ -105,6 +107,13 @@ var Store = (function () {
       if (obj.daily) { obj.daily.date = null; obj.daily.quests = []; }
       if (obj.weekly) { obj.weekly.weekKey = null; obj.weekly.quests = []; }
       obj.version = 2;
+    }
+    if (obj.version === 2) {
+      for (var j = 0; j < (obj.categories || []).length; j++) {
+        if (!obj.categories[j].subs) obj.categories[j].subs = [];
+      }
+      obj.dayResults = obj.dayResults || {};
+      obj.version = 3;
     }
     return obj;
   }

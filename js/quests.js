@@ -60,9 +60,21 @@ var Quests = (function () {
     return null;
   }
 
-  function isFrozen(state, categoryId) {
+  function subById(state, categoryId, subId) {
     var c = categoryById(state, categoryId);
-    return !!(c && c.frozen);
+    if (!c || !subId) return null;
+    for (var i = 0; i < (c.subs || []).length; i++) if (c.subs[i].id === subId) return c.subs[i];
+    return null;
+  }
+
+  // A subcategory is frozen if it says so, or if its parent is.
+  function isFrozen(state, categoryId, subId) {
+    var c = categoryById(state, categoryId);
+    if (!c) return false;
+    if (c.frozen) return true;
+    if (!subId) return false;
+    var s = subById(state, categoryId, subId);
+    return !!(s && s.frozen);
   }
 
   // Categories that currently generate quests and can be penalised.
@@ -86,6 +98,9 @@ var Quests = (function () {
     for (i = 0; i < custom.length; i++) {
       if (disabled.indexOf(custom[i].id) !== -1) continue;
       if (pool && custom[i].pools && custom[i].pools.indexOf(pool) === -1) continue;
+      // A template aimed at a deleted or frozen subcategory drops out silently.
+      if (custom[i].subId && !subById(state, custom[i].categoryId, custom[i].subId)) continue;
+      if (custom[i].subId && isFrozen(state, custom[i].categoryId, custom[i].subId)) continue;
       out.push(custom[i]);
     }
     return out;
@@ -102,6 +117,7 @@ var Quests = (function () {
       id: 'q_' + dateKey + '_' + tpl.id + '_' + (salt || 0),
       templateId: tpl.id,
       categoryId: tpl.categoryId,
+      subId: tpl.subId || null,
       text: text,
       how: tpl.how || '',
       target: target,
@@ -230,14 +246,20 @@ var Quests = (function () {
     var streakBefore = state.player.streak;
     for (var i = 0; i < quests.length; i++) {
       // A category frozen since the roll no longer counts for or against you.
-      if (isFrozen(state, quests[i].categoryId)) continue;
+      if (isFrozen(state, quests[i].categoryId, quests[i].subId)) continue;
       counted++;
       if (quests[i].done) continue;
       failed.push(quests[i]);
       var cat = categoryById(state, quests[i].categoryId);
       if (!cat) continue;
-      var removed = Engine.deductExp(cat, penaltyFor(state, quests[i]));
-      losses.push({ categoryId: cat.id, amount: removed });
+      var cost = penaltyFor(state, quests[i]);
+      var removed = Engine.deductExp(cat, cost);
+      losses.push({ categoryId: cat.id, subId: null, amount: removed });
+      // Sub-quests credit both tracks, so they cost both too.
+      var sub = subById(state, quests[i].categoryId, quests[i].subId);
+      if (sub) {
+        losses.push({ categoryId: cat.id, subId: sub.id, amount: Engine.deductExp(sub, cost) });
+      }
     }
     if (!failed.length) {
       if (counted) {
@@ -276,9 +298,11 @@ var Quests = (function () {
     if (!lp || lp.date !== dateKey) return { ok: false, refunded: 0 };
     var refunded = 0;
     for (var i = 0; i < lp.losses.length; i++) {
-      var cat = categoryById(state, lp.losses[i].categoryId);
-      if (!cat) continue;
-      cat.exp += lp.losses[i].amount;
+      var target = lp.losses[i].subId
+        ? subById(state, lp.losses[i].categoryId, lp.losses[i].subId)
+        : categoryById(state, lp.losses[i].categoryId);
+      if (!target) continue;
+      target.exp += lp.losses[i].amount;
       refunded += lp.losses[i].amount;
     }
     state.player.streak = lp.streakBefore;
@@ -292,11 +316,13 @@ var Quests = (function () {
     var losses = [];
     for (var i = 0; i < quests.length; i++) {
       if (quests[i].done) continue;
-      if (isFrozen(state, quests[i].categoryId)) continue;
+      if (isFrozen(state, quests[i].categoryId, quests[i].subId)) continue;
       var cat = categoryById(state, quests[i].categoryId);
       if (!cat) continue;
-      var removed = Engine.deductExp(cat, penaltyFor(state, quests[i]));
-      losses.push({ categoryId: cat.id, amount: removed });
+      var cost = penaltyFor(state, quests[i]);
+      losses.push({ categoryId: cat.id, subId: null, amount: Engine.deductExp(cat, cost) });
+      var sub = subById(state, quests[i].categoryId, quests[i].subId);
+      if (sub) losses.push({ categoryId: cat.id, subId: sub.id, amount: Engine.deductExp(sub, cost) });
     }
     return { losses: losses };
   }
@@ -413,6 +439,7 @@ var Quests = (function () {
     TEMPLATES: TEMPLATES, GATE_CHANCE: GATE_CHANCE,
     scaleTarget: scaleTarget, scaleExp: scaleExp, buildQuest: buildQuest,
     allTemplates: allTemplates, activeCategories: activeCategories, isFrozen: isFrozen,
+    subById: subById,
     rollDaily: rollDaily, rollWeekly: rollWeekly, addProgress: addProgress,
     autoAdvance: autoAdvance, rerollQuest: rerollQuest,
     resolveDay: resolveDay, resolveWeek: resolveWeek, revertPenalty: revertPenalty,

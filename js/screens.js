@@ -1,0 +1,529 @@
+// Screen renderers. Every function returns an HTML string; none of them touch
+// the DOM directly. UI.render picks one and assigns the result.
+var Screens = (function () {
+  'use strict';
+
+  var esc, num, panel, catName;
+
+  function bind(helpers) {
+    esc = helpers.escape; num = helpers.num; panel = helpers.panel; catName = helpers.catName;
+  }
+
+  function subName(state, categoryId, subId) {
+    var s = Quests.subById(state, categoryId, subId);
+    return s ? s.name : '';
+  }
+
+  function categoryOptions(state, selected) {
+    var html = '';
+    for (var i = 0; i < state.categories.length; i++) {
+      var c = state.categories[i];
+      html += '<option value="' + esc(c.id) + '"' + (c.id === selected ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+    }
+    return html;
+  }
+
+  function subOptions(state, categoryId) {
+    var c = Quests.categoryById(state, categoryId);
+    var html = '<option value="">— whole category —</option>';
+    if (!c) return html;
+    for (var i = 0; i < (c.subs || []).length; i++) {
+      html += '<option value="' + esc(c.subs[i].id) + '">' + esc(c.subs[i].name) + '</option>';
+    }
+    return html;
+  }
+
+  function activityOptions(state, categoryId) {
+    var c = Quests.categoryById(state, categoryId);
+    if (!c) return '';
+    var html = '';
+    for (var a = 0; a < c.activities.length; a++) {
+      html += '<option value="' + esc(c.activities[a].id) + '">' + esc(c.activities[a].name) +
+              ' (' + c.activities[a].rate + '/' + esc(c.activities[a].unit) + ')</option>';
+    }
+    return html;
+  }
+
+  // Status -------------------------------------------------------------------
+
+  function bars(state) {
+    var html = '';
+    for (var i = 0; i < state.categories.length; i++) {
+      var c = state.categories[i];
+      html += '<div class="cat' + (c.frozen ? ' frozen' : '') + '">' +
+        '<div class="cat-top"><span class="cat-name">' + esc(c.name) +
+          '<span class="cat-lv">LV ' + c.level + '</span>' +
+          (c.frozen ? ' <span class="chip frost">Frozen</span>' : '') + '</span>' +
+        '<span class="cat-exp">' + num(c.exp) + ' / ' + num(Engine.expToNext(c.level)) + ' EXP' +
+          '<button class="btn btn-sm" data-action="freeze" data-id="' + esc(c.id) + '">' +
+          (c.frozen ? 'Unfreeze' : 'Freeze') + '</button></span></div>' +
+        '<div class="bar"><div class="bar-fill" style="width:' + Engine.progressPct(c).toFixed(1) + '%"></div></div>';
+
+      var subs = c.subs || [];
+      if (subs.length) {
+        html += '<div class="subs">';
+        for (var s = 0; s < subs.length; s++) {
+          var sb = subs[s], sfroz = sb.frozen || c.frozen;
+          html += '<div class="sub' + (sfroz ? ' frozen' : '') + '">' +
+            '<div class="sub-top"><span class="sub-name">' + esc(sb.name) +
+              '<span class="sub-lv">LV ' + sb.level + '</span>' +
+              (sb.frozen ? ' <span class="chip frost">Frozen</span>' : '') + '</span>' +
+            '<span class="sub-exp">' + num(sb.exp) + ' / ' + num(Engine.expToNext(sb.level)) +
+              '<button class="btn btn-sm btn-icon" data-action="sub-freeze" data-cat="' + esc(c.id) + '" data-id="' + esc(sb.id) + '" title="' +
+              (sb.frozen ? 'Unfreeze' : 'Freeze') + '">' + (sb.frozen ? '&#9832;' : '&#10052;') + '</button>' +
+              '<button class="btn btn-sm btn-icon btn-danger" data-action="sub-remove" data-cat="' + esc(c.id) + '" data-id="' + esc(sb.id) + '" title="Delete">&times;</button>' +
+            '</span></div>' +
+            '<div class="bar mini"><div class="bar-fill" style="width:' + Engine.progressPct(sb).toFixed(1) + '%"></div></div>' +
+          '</div>';
+        }
+        html += '</div>';
+      }
+      html += '</div>';
+    }
+    return html;
+  }
+
+  function status(state) {
+    var rank = Engine.rankFor(Engine.totalLevels(state));
+    var title = state.player.equippedTitle ? Awards.byId(state.player.equippedTitle) : null;
+    var bonus = Math.round((Engine.streakBonus(state.player.streak, Perks.streakCap(state)) - 1) * 100);
+    var penalty = state.daily.penaltyQuest && !state.daily.penaltyQuest.done;
+
+    var hero = '<div class="hero">' +
+      '<div class="rank-badge">' + rank + '</div>' +
+      '<div><div class="hero-name">' + esc(state.player.name) + '</div>' +
+      (title ? '<div class="hero-title">&laquo; ' + esc(title.name) + ' &raquo;</div>'
+             : '<div class="hero-title muted">no title equipped</div>') +
+      '<div class="hero-meta">Total level ' + Engine.totalLevels(state) + ' &middot; ' + num(state.stats.totalExp) + ' lifetime exp</div></div>' +
+      '<div class="stat-row">' +
+        '<div class="stat"><div class="k">Streak</div><div class="v">' + state.player.streak + 'd</div></div>' +
+        '<div class="stat"><div class="k">Exp bonus</div><div class="v">+' + bonus + '%</div></div>' +
+        '<div class="stat"><div class="k">Gold</div><div class="v gold">' + num(state.player.gold) + '</div></div>' +
+      '</div></div>';
+
+    var out = '';
+    if (penalty) out += '<div class="banner">Penalty quest active &mdash; gold income is suspended until it is cleared.</div>';
+    out += panel('Status', 'Rank ' + rank, hero);
+    out += panel('Attributes', 'frozen = no quests, no penalties', bars(state));
+
+    out += panel('Sections', 'break a category into the things you actually work on',
+      '<p class="hint">Add Math and Science under Academic, or Lifting and Running under Physical. ' +
+      'A section keeps its own level, and time logged to it levels both the section and its parent.</p>' +
+      '<div class="row">' +
+        '<label class="field"><span>Parent category</span><select id="sb-cat">' + categoryOptions(state) + '</select></label>' +
+        '<label class="field"><span>Section name</span><input id="sb-name" placeholder="Math"></label>' +
+        '<div class="actions"><button class="btn btn-primary" data-action="sub-add">Add section</button></div>' +
+      '</div>');
+
+    var perks = Perks.activePerks(state), pHtml = '';
+    for (var p = 0; p < Perks.DEFS.length; p++) {
+      var def = Perks.DEFS[p], on = false;
+      for (var k = 0; k < perks.length; k++) if (perks[k].id === def.id) on = true;
+      pHtml += '<span class="chip' + (on ? '' : ' locked') + '" title="' + esc(def.desc) + '">' + esc(def.name) + '</span>';
+    }
+    out += panel('Passive perks', perks.length + ' / ' + Perks.DEFS.length + ' unlocked', pHtml);
+    return out;
+  }
+
+  // Quests -------------------------------------------------------------------
+
+  function questRow(state, quest, opts) {
+    opts = opts || {};
+    var cls = 'quest' + (quest.done ? ' done' : '') + (quest.isPenalty ? ' penalty' : '');
+    var actions = '';
+    if (!quest.done) {
+      if (quest.target > 1) actions += '<button class="btn btn-sm" data-action="' + (opts.scope || 'daily') + '-inc" data-id="' + esc(quest.id) + '">+1</button>';
+      actions += '<button class="btn btn-sm btn-primary" data-action="' + (opts.scope || 'daily') + '-done" data-id="' + esc(quest.id) + '">Clear</button>';
+      if (opts.reroll) actions += '<button class="btn btn-sm btn-icon" data-action="reroll" data-id="' + esc(quest.id) + '" title="Swap this quest">&#8635;</button>';
+    }
+    var sub = quest.subId ? subName(state, quest.categoryId, quest.subId) : '';
+    return '<div class="' + cls + '">' +
+      '<div class="quest-body"><div class="quest-text">' + esc(quest.text) + '</div>' +
+      (quest.how ? '<div class="quest-how">' + esc(quest.how) + '</div>' : '') +
+      '<div class="quest-meta"><span class="quest-cat">' + esc(catName(state, quest.categoryId)) + '</span>' +
+      (sub ? ' <span class="quest-sub">/ ' + esc(sub) + '</span>' : '') +
+      ' &middot; ' + num(quest.exp) + ' exp &middot; needs ' + num(quest.target) + ' ' + esc(quest.unit || '') +
+      (quest.isPenalty ? ' &middot; <span class="danger">penalty</span>' : '') + '</div></div>' +
+      '<div class="quest-prog">' + num(quest.progress) + ' / ' + num(quest.target) + '</div>' +
+      '<div class="quest-actions">' + actions + '</div></div>';
+  }
+
+  function quests(state) {
+    var out = '', i;
+    var pq = state.daily.penaltyQuest;
+    if (pq && !pq.done) {
+      out += panel('Penalty quest', 'gold income suspended',
+        '<p class="hint">You left quests unfinished. Clear this to restore Gold income.</p>' +
+        questRow(state, pq, { scope: 'penalty' }), 'alert');
+    }
+
+    var dq = state.daily.quests, dhtml = '', cleared = 0;
+    for (i = 0; i < dq.length; i++) { dhtml += questRow(state, dq[i], { reroll: true }); if (dq[i].done) cleared++; }
+    var rr = state.player.rerolls.free + state.player.rerolls.purchased;
+    out += panel('Daily quests', cleared + ' / ' + dq.length + ' cleared &middot; ' + rr + ' re-roll' + (rr === 1 ? '' : 's'),
+      dhtml || '<div class="empty">No quests today. Every category may be frozen.</div>');
+
+    if (state.gate) {
+      var g = state.gate, ghtml = '';
+      for (i = 0; i < g.tasks.length; i++) {
+        ghtml += '<div class="ms' + (g.tasks[i].done ? ' done' : '') + '">' +
+          '<input type="checkbox" data-action="gate-task" data-idx="' + i + '"' + (g.tasks[i].done ? ' checked' : '') + '> ' +
+          esc(g.tasks[i].text) + '</div>' +
+          (g.tasks[i].how ? '<div class="quest-how" style="margin:0 0 8px 26px">' + esc(g.tasks[i].how) + '</div>' : '');
+      }
+      var mins = Math.max(0, Math.round((g.expiresAt - Date.now()) / 60000));
+      ghtml += '<div class="small gold" style="margin-top:12px">Reward ' + num(g.exp) + ' EXP &middot; ' + num(g.gold) + ' Gold</div>' +
+        '<div class="small muted">Closes in ' + Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm. Letting it expire costs nothing.</div>';
+      out += panel(esc(g.name) + ' &middot; rank ' + g.rank, 'gate open', ghtml, 'gate');
+    }
+
+    var wq = state.weekly.quests, whtml = '', wc = 0;
+    for (i = 0; i < wq.length; i++) { whtml += questRow(state, wq[i], { scope: 'weekly' }); if (wq[i].done) wc++; }
+    out += panel('Weekly quests', wc + ' / ' + wq.length + ' cleared &middot; resets Monday',
+      whtml || '<div class="empty">No weekly quests.</div>');
+    return out;
+  }
+
+  // Calendar -----------------------------------------------------------------
+
+  function calendar(state, ctx) {
+    var today = Cal.todayKey();
+    var y = ctx.calYear, m = ctx.calMonth;
+    var cells = Cal.monthGrid(y, m);
+    var dows = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+    var grid = '';
+    for (var d = 0; d < dows.length; d++) grid += '<div class="cal-dow">' + dows[d] + '</div>';
+    for (var i = 0; i < cells.length; i++) {
+      if (!cells[i]) { grid += '<div class="cal-day blank"></div>'; continue; }
+      var s = Cal.daySummary(state, cells[i]);
+      var cls = 'cal-day', mark = '';
+      if (s.type === 'rest') { cls += ' rest'; mark = '<span class="mark rest">R</span>'; }
+      else if (s.type === 'unable') { cls += ' unable'; mark = '<span class="mark unable">U</span>'; }
+      else if (s.type === 'paused') { cls += ' paused'; }
+      else if (s.result) {
+        if (s.result.failed) { cls += ' failed'; mark = '<span class="mark failed">&times;</span>'; }
+        else if (s.result.total && s.result.cleared >= s.result.total) { cls += ' perfect'; mark = '<span class="mark perfect">&#10003;</span>'; }
+        else if (s.result.cleared) cls += ' partial';
+      }
+      if (s.isToday) cls += ' today';
+      if (s.isFuture) cls += ' future';
+      if (ctx.calSelected === cells[i]) cls += ' sel';
+      grid += '<button class="' + cls + '" data-action="cal-pick" data-date="' + esc(cells[i]) + '">' +
+        mark + '<span class="d">' + Number(cells[i].slice(8)) + '</span>' +
+        (s.exp ? '<span class="e">' + num(s.exp) + '</span>' : '') + '</button>';
+    }
+
+    var nav = '<div class="cal-nav">' +
+      '<button class="btn btn-sm" data-action="cal-prev">&larr;</button>' +
+      '<span class="cal-title">' + Cal.monthLabel(y, m) + '</span>' +
+      '<button class="btn btn-sm" data-action="cal-next">&rarr;</button>' +
+      '<button class="btn btn-sm" data-action="cal-today">Today</button></div>';
+
+    var legend = '<div class="cal-legend">' +
+      '<span><i class="lg-perfect"></i>All cleared</span>' +
+      '<span><i class="lg-partial"></i>Partly cleared</span>' +
+      '<span><i class="lg-failed"></i>Missed</span>' +
+      '<span><i class="lg-rest"></i>Rest day</span>' +
+      '<span><i class="lg-unable"></i>Unable day</span></div>';
+
+    var out = panel('Calendar', num(state.log.length) + ' entries logged',
+      nav + '<div class="cal-grid">' + grid + '</div>' + legend);
+
+    // Selected day detail
+    var sel = ctx.calSelected;
+    if (sel) {
+      var info = Cal.daySummary(state, sel);
+      var body = '';
+      if (info.result) {
+        body += '<div class="small" style="margin-bottom:10px">Quests ' + info.result.cleared + ' / ' + info.result.total +
+          (info.result.failed ? ' &middot; <span class="danger">missed, ' + num(info.result.lost || 0) + ' EXP lost</span>' : '') +
+          (info.result.live ? ' <span class="muted">(in progress)</span>' : '') + '</div>';
+      }
+      if (info.type !== 'normal') {
+        body += '<div class="small ' + (info.type === 'unable' ? 'frost' : 'gold') + '" style="margin-bottom:10px">' +
+          (info.type === 'unable' ? 'Unable day — declared in advance.' :
+           info.type === 'rest' ? 'Rest day — taken from your monthly reserve.' :
+           'System was paused.') + '</div>';
+      }
+      var rows = '';
+      for (var L = state.log.length - 1; L >= 0; L--) {
+        var e = state.log[L];
+        if (e.forDate !== sel) continue;
+        rows += '<tr><td><span class="quest-cat">' + esc(catName(state, e.categoryId)) + '</span>' +
+          (e.subId ? ' <span class="quest-sub">/ ' + esc(subName(state, e.categoryId, e.subId)) + '</span>' : '') +
+          ' ' + esc(e.activityName) + '</td>' +
+          '<td class="muted">' + num(e.amount) + ' ' + esc(e.unit) + '</td>' +
+          '<td class="num good">+' + num(e.exp) + '</td></tr>';
+      }
+      body += rows ? '<table class="log">' + rows + '</table>'
+                   : '<div class="empty">Nothing logged on this day.</div>';
+
+      var actions = '';
+      if (sel === today || sel === Cal.addDays(today, -1)) {
+        actions += '<button class="btn btn-gold" data-action="rest-on" data-date="' + esc(sel) + '">Spend a rest day here</button> ';
+      }
+      if (Cal.compare(sel, today) > 0) {
+        actions += '<button class="btn" data-action="unable-on" data-date="' + esc(sel) + '">Mark unable</button> ';
+      }
+      if (info.type === 'unable') {
+        actions += '<button class="btn btn-danger" data-action="unable-off" data-date="' + esc(sel) + '">Cancel unable</button>';
+      }
+      if (actions) body += '<div style="margin-top:14px">' + actions + '</div>';
+
+      out += panel(esc(sel), num(info.exp) + ' EXP &middot; ' + info.entries + ' entr' + (info.entries === 1 ? 'y' : 'ies'), body);
+    } else {
+      out += panel('Availability', state.player.restDays.remaining + ' rest days left this month',
+        '<p class="hint">Click any day above for its detail. Future days can be marked unable in advance &mdash; ' +
+        'unlimited and free. Today and yesterday can take a rest day from your monthly reserve of ' +
+        Perks.monthlyRestDays(state) + '. Both freeze your streak rather than resetting it.</p>');
+    }
+    return out;
+  }
+
+  // Main quests --------------------------------------------------------------
+
+  function journey(state) {
+    var today = Cal.todayKey();
+    var out = panel('New main quest', 'a long goal you set yourself',
+      '<div class="row">' +
+        '<label class="field"><span>Name</span><input id="mq-name" placeholder="Get a six-pack"></label>' +
+        '<label class="field"><span>Category</span><select id="mq-cat">' + categoryOptions(state) + '</select></label>' +
+        '<label class="field narrow"><span>Deadline</span><input id="mq-deadline" type="date"></label>' +
+      '</div>' +
+      '<label class="field"><span>Milestones &mdash; one per line, optional "| EXP" suffix</span>' +
+      '<textarea id="mq-milestones" rows="3" placeholder="Cut to 15% body fat | 200&#10;Cut to 12% body fat | 300"></textarea></label>' +
+      '<div class="row">' +
+        '<label class="field narrow"><span>Completion EXP</span><input id="mq-exp" type="number" min="0" value="500"></label>' +
+        '<label class="field narrow"><span>Completion Gold</span><input id="mq-gold" type="number" min="0" value="200"></label>' +
+        '<label class="field"><span>Boss fight (optional)</span><input id="mq-boss" placeholder="Beach day"></label>' +
+        '<label class="field narrow"><span>Boss EXP</span><input id="mq-boss-exp" type="number" min="0" value="400"></label>' +
+        '<label class="field narrow"><span>Boss Gold</span><input id="mq-boss-gold" type="number" min="0" value="150"></label>' +
+        '<div class="actions"><button class="btn btn-primary" data-action="mq-create">Accept quest</button></div>' +
+      '</div>');
+
+    var body = '';
+    for (var i = 0; i < state.mainQuests.length; i++) {
+      var q = state.mainQuests[i];
+      if (q.status !== 'active') continue;
+      var overdue = q.deadline && Cal.compare(q.deadline, today) < 0;
+      var allDone = true, ms = '';
+      for (var m = 0; m < q.milestones.length; m++) {
+        var mi = q.milestones[m];
+        if (!mi.done) allDone = false;
+        ms += '<div class="ms' + (mi.done ? ' done' : '') + '">' +
+          '<input type="checkbox" data-action="ms-toggle" data-quest="' + esc(q.id) + '" data-ms="' + esc(mi.id) + '"' +
+          (mi.done ? ' checked disabled' : '') + '> ' + esc(mi.text) +
+          ' <span class="muted small">' + num(mi.exp) + ' EXP</span></div>';
+      }
+      var boss = '';
+      if (q.boss) {
+        if (allDone) {
+          boss = '<div style="margin-top:14px;border-top:1px solid var(--line-soft);padding-top:12px">' +
+            '<div class="gold">BOSS &mdash; ' + esc(q.boss.name) + '</div>' +
+            '<div class="small muted">' + num(q.boss.exp) + ' EXP &middot; ' + num(q.boss.gold) + ' Gold' +
+            (q.boss.defeated ? ' &middot; <span class="danger">retry pays 60%</span>' : '') + '</div>' +
+            '<div style="margin-top:10px">' +
+            '<button class="btn btn-primary btn-sm" data-action="boss-win" data-quest="' + esc(q.id) + '">Victory</button> ' +
+            '<button class="btn btn-danger btn-sm" data-action="boss-lose" data-quest="' + esc(q.id) + '">Defeat</button>' +
+            '</div></div>';
+        } else {
+          boss = '<div class="small muted" style="margin-top:12px">Boss locked: ' + esc(q.boss.name) + '</div>';
+        }
+      }
+      body += '<div class="card' + (overdue ? ' overdue' : '') + '" style="margin-bottom:11px">' +
+        '<div class="cat-top"><span class="cat-name">' + esc(q.name) + '</span>' +
+        '<span class="cat-exp">' + esc(catName(state, q.categoryId)) +
+        (q.deadline ? ' &middot; <span class="' + (overdue ? 'danger' : 'muted') + '">' + esc(q.deadline) + (overdue ? ' OVERDUE' : '') + '</span>' : '') +
+        '</span></div>' + ms + boss +
+        '<div style="margin-top:12px"><button class="btn btn-sm btn-danger" data-action="mq-abandon" data-quest="' + esc(q.id) + '">Abandon</button></div>' +
+      '</div>';
+    }
+    out += panel('Active quests', '', body || '<div class="empty">No active main quests. Set one above.</div>');
+
+    var done = '';
+    for (var d = 0; d < state.mainQuests.length; d++) {
+      var cq = state.mainQuests[d];
+      if (cq.status === 'active') continue;
+      done += '<div class="small ' + (cq.status === 'completed' ? 'good' : 'muted') + '">' +
+        (cq.status === 'completed' ? '&#10003; ' : '&times; ') + esc(cq.name) + '</div>';
+    }
+    if (done) out += panel('Records of the past', '', done);
+    return out;
+  }
+
+  // Log ----------------------------------------------------------------------
+
+  function log(state, ctx) {
+    var today = Cal.todayKey();
+    var selCat = ctx.logCat || state.categories[0].id;
+
+    var timerBody;
+    if (state.timer) {
+      var elapsed = Math.floor((Date.now() - state.timer.startedAt) / 1000);
+      var mm = Math.floor(elapsed / 60), ss = elapsed % 60;
+      timerBody = '<div class="timer-display">' + (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss + '</div>' +
+        '<div class="center small muted" style="margin-bottom:14px">' + esc(state.timer.label) + '</div>' +
+        '<div class="center"><button class="btn btn-primary" data-action="timer-stop">Stop and log</button> ' +
+        '<button class="btn btn-danger" data-action="timer-cancel">Discard</button></div>';
+    } else {
+      timerBody = '<div class="row">' +
+        '<label class="field"><span>Category</span><select id="tm-cat" data-action="tm-cat">' + categoryOptions(state, selCat) + '</select></label>' +
+        '<label class="field"><span>Section</span><select id="tm-sub">' + subOptions(state, selCat) + '</select></label>' +
+        '<label class="field"><span>Activity</span><select id="tm-act">' + activityOptions(state, selCat) + '</select></label>' +
+        '<label class="field narrow"><span>Intensity</span><select id="tm-int">' +
+          '<option value="light">Light</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select></label>' +
+        '<div class="actions"><button class="btn btn-primary" data-action="timer-start">Start</button></div></div>';
+    }
+
+    var out = panel('Focus timer', state.timer ? 'running' : 'idle', timerBody);
+
+    out += panel('Log an activity', '',
+      '<div class="row">' +
+        '<label class="field"><span>Category</span><select id="lg-cat" data-action="lg-cat">' + categoryOptions(state, selCat) + '</select></label>' +
+        '<label class="field"><span>Section</span><select id="lg-sub">' + subOptions(state, selCat) + '</select></label>' +
+        '<label class="field"><span>Activity</span><select id="lg-act">' + activityOptions(state, selCat) + '</select></label>' +
+        '<label class="field narrow"><span>Amount</span><input id="lg-amt" type="number" min="1" value="30"></label>' +
+        '<label class="field narrow"><span>Intensity</span><select id="lg-int">' +
+          '<option value="light">Light</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select></label>' +
+        '<label class="field narrow"><span>Date</span><input id="lg-date" type="date" value="' + today + '" min="' + Cal.addDays(today, -7) + '" max="' + today + '"></label>' +
+      '</div>' +
+      '<div class="row"><label class="field"><span>Note</span><input id="lg-note" placeholder="optional"></label>' +
+      '<div class="actions"><button class="btn btn-primary" data-action="log-add">Log it</button></div></div>' +
+      '<div class="small muted">Backdated entries award EXP but never advance a past quest or undo a penalty.</div>');
+
+    var rows = '', shown = 0;
+    for (var i = state.log.length - 1; i >= 0 && shown < 40; i--, shown++) {
+      var e = state.log[i];
+      rows += '<tr><td class="muted">' + esc(e.forDate) + (e.backdated ? ' &#8617;' : '') + '</td>' +
+        '<td><span class="quest-cat">' + esc(catName(state, e.categoryId)) + '</span>' +
+        (e.subId ? ' <span class="quest-sub">/ ' + esc(subName(state, e.categoryId, e.subId)) + '</span>' : '') +
+        ' ' + esc(e.activityName) + '</td>' +
+        '<td class="muted">' + num(e.amount) + ' ' + esc(e.unit) + '</td>' +
+        '<td class="num good">+' + num(e.exp) + '</td>' +
+        '<td class="num gold">' + (e.gold ? '+' + num(e.gold) : '&mdash;') + '</td></tr>';
+    }
+    out += panel('History', state.log.length + ' entries', rows ? '<table class="log">' + rows + '</table>' : '<div class="empty">Nothing logged yet.</div>');
+    return out;
+  }
+
+  // Shop ---------------------------------------------------------------------
+
+  function shop(state) {
+    var items = '';
+    for (var i = 0; i < state.shop.items.length; i++) {
+      var it = state.shop.items[i];
+      var afford = state.player.gold >= it.cost;
+      items += '<div class="card"><div class="cat-top"><span class="cat-name">' + esc(it.name) + '</span>' +
+        '<span class="gold">' + num(it.cost) + 'g</span></div>' +
+        (it.note ? '<div class="small muted">' + esc(it.note) + '</div>' : '') +
+        '<div style="margin-top:12px"><button class="btn btn-sm ' + (afford ? 'btn-gold' : '') + '" data-action="buy" data-id="' + esc(it.id) + '">Buy</button> ' +
+        (it.builtin ? '' : '<button class="btn btn-sm btn-danger" data-action="shop-remove" data-id="' + esc(it.id) + '">Remove</button>') +
+        '</div></div>';
+    }
+    var out = panel('Shop', num(state.player.gold) + ' Gold', '<div class="grid">' + items + '</div>');
+
+    out += panel('Add a reward', 'price your own',
+      '<div class="row">' +
+        '<label class="field"><span>Name</span><input id="sh-name" placeholder="Game night"></label>' +
+        '<label class="field narrow"><span>Cost</span><input id="sh-cost" type="number" min="1" value="500"></label>' +
+        '<label class="field"><span>Note</span><input id="sh-note" placeholder="optional"></label>' +
+        '<div class="actions"><button class="btn btn-primary" data-action="shop-add">Add</button></div></div>');
+
+    var hist = '';
+    for (var p = state.shop.purchases.length - 1; p >= 0 && p > state.shop.purchases.length - 21; p--) {
+      var pu = state.shop.purchases[p];
+      hist += '<div class="small"><span class="muted">' + esc(pu.date) + '</span> ' + esc(pu.name) +
+              ' <span class="gold">-' + num(pu.cost) + 'g</span></div>';
+    }
+    out += panel('Cash-outs', state.shop.purchases.length + ' total', hist || '<div class="empty">Nothing bought yet.</div>');
+    return out;
+  }
+
+  // Records ------------------------------------------------------------------
+
+  function records(state) {
+    var i, ach = '';
+    for (i = 0; i < Awards.DEFS.length; i++) {
+      var a = Awards.DEFS[i], got = state.unlocked.indexOf(a.id) !== -1;
+      ach += '<div class="card" style="' + (got ? '' : 'opacity:.45') + '">' +
+        '<div class="cat-name">' + (got ? '' : '<span class="muted">? </span>') + esc(a.name) + '</div>' +
+        '<div class="small muted">' + esc(a.desc) + '</div>' +
+        (got && a.isTitle ? '<div style="margin-top:10px"><button class="btn btn-sm" data-action="equip" data-id="' + esc(a.id) + '">' +
+          (state.player.equippedTitle === a.id ? 'Equipped' : 'Equip title') + '</button></div>' : '') + '</div>';
+    }
+    var out = panel('Achievements', state.unlocked.length + ' / ' + Awards.DEFS.length, '<div class="grid">' + ach + '</div>');
+
+    // Template editor
+    var disabled = state.disabledTemplates || [];
+    var customs = state.customTemplates || [], builtins = Quests.TEMPLATES, rows = '';
+    function tplRow(tpl, isCustom) {
+      var off = disabled.indexOf(tpl.id) !== -1;
+      var pools = isCustom ? (tpl.pools || ['daily', 'weekly']) : ['daily', 'weekly'];
+      var sub = tpl.subId ? subName(state, tpl.categoryId, tpl.subId) : '';
+      return '<div class="card" style="margin-bottom:9px;' + (off ? 'opacity:.4' : '') + '">' +
+        '<div class="cat-top"><span class="cat-name">' + esc(String(tpl.text).replace('{t}', tpl.baseTarget)) + '</span>' +
+        '<span class="cat-exp">' + esc(catName(state, tpl.categoryId)) + (sub ? ' / ' + esc(sub) : '') +
+        ' &middot; ' + num(tpl.baseExp) + ' EXP</span></div>' +
+        (tpl.how ? '<div class="small muted">' + esc(tpl.how) + '</div>' : '') +
+        '<div class="small muted" style="margin-top:5px">' + pools.join(' + ') + (isCustom ? ' &middot; yours' : ' &middot; built-in') + '</div>' +
+        '<div style="margin-top:10px">' +
+        '<button class="btn btn-sm" data-action="tpl-toggle" data-id="' + esc(tpl.id) + '">' + (off ? 'Enable' : 'Disable') + '</button> ' +
+        (isCustom ? '<button class="btn btn-sm btn-danger" data-action="tpl-remove" data-id="' + esc(tpl.id) + '">Delete</button>' : '') +
+        '</div></div>';
+    }
+    for (i = 0; i < customs.length; i++) rows += tplRow(customs[i], true);
+    for (i = 0; i < builtins.length; i++) rows += tplRow(builtins[i], false);
+
+    out += panel('Quest templates', customs.length + ' custom &middot; ' + builtins.length + ' built-in',
+      '<p class="hint">Daily and weekly quests are rolled from these. Write your own, or switch off any you never ' +
+      'want to see. Point one at a section to make it a section quest. Weekly versions use 5&times; the target and ' +
+      '4&times; the reward unless you set them yourself.</p>' +
+      '<div class="row">' +
+        '<label class="field"><span>Quest text &mdash; use {t} where the number goes</span><input id="tp-text" placeholder="Solve {t} calculus problems"></label>' +
+        '<label class="field"><span>Category</span><select id="tp-cat" data-action="tp-cat">' + categoryOptions(state) + '</select></label>' +
+        '<label class="field"><span>Section</span><select id="tp-sub">' + subOptions(state, state.categories[0].id) + '</select></label>' +
+      '</div>' +
+      '<label class="field"><span>What counts?</span><input id="tp-how" placeholder="Worked start to finish. A wrong answer still counts."></label>' +
+      '<div class="row">' +
+        '<label class="field narrow"><span>Target</span><input id="tp-target" type="number" min="1" value="20"></label>' +
+        '<label class="field narrow"><span>Unit</span><input id="tp-unit" placeholder="problems"></label>' +
+        '<label class="field narrow"><span>EXP</span><input id="tp-exp" type="number" min="1" value="50"></label>' +
+        '<label class="field narrow"><span>Type</span><select id="tp-mode"><option value="count">Count</option><option value="time">Time (minutes)</option></select></label>' +
+        '<label class="field narrow"><span>Appears in</span><select id="tp-pools">' +
+          '<option value="daily,weekly">Daily + weekly</option><option value="daily">Daily only</option><option value="weekly">Weekly only</option></select></label>' +
+        '<div class="actions"><button class="btn btn-primary" data-action="tpl-add">Add template</button></div>' +
+      '</div><div style="margin-top:16px">' + rows + '</div>');
+
+    var paused = state.dev && state.dev.paused;
+    out += panel('Developer', paused ? 'paused' : 'running',
+      '<p class="hint">Pausing suspends penalties, streak changes, and gates entirely. Quests still roll and still ' +
+      'pay out &mdash; you simply cannot lose anything. Use it while the app is being tuned.</p>' +
+      '<button class="btn ' + (paused ? 'btn-primary' : 'btn-danger') + '" data-action="toggle-pause">' +
+      (paused ? 'Resume the System' : 'Pause the System') + '</button>');
+
+    out += panel('Player', '',
+      '<div class="row"><label class="field"><span>Name</span><input id="pl-name" value="' + esc(state.player.name) + '"></label>' +
+      '<div class="actions"><button class="btn" data-action="save-name">Save</button></div></div>' +
+      '<label class="field"><span>Options</span><div class="small">' +
+      '<label><input type="checkbox" data-action="toggle-sound"' + (state.settings.sound ? ' checked' : '') + '> Sound</label> &nbsp; ' +
+      '<label><input type="checkbox" data-action="toggle-voice"' + (state.settings.systemVoice ? ' checked' : '') + '> System voice</label>' +
+      '</div></label>');
+
+    out += panel('Save data', Store.available ? 'autosaving every second' : 'in memory only',
+      '<div class="row"><div class="actions">' +
+        '<button class="btn btn-primary" data-action="export">Export save</button> ' +
+        '<button class="btn" data-action="import">Import save</button> ' +
+        '<button class="btn btn-danger" data-action="wipe">Erase everything</button></div></div>' +
+      '<textarea id="io-box" rows="4" placeholder="Paste a save here, then press Import." style="margin-top:12px"></textarea>' +
+      '<div class="small muted">Browser storage can be cleared by accident. Export now and then.</div>');
+
+    return out;
+  }
+
+  return {
+    bind: bind, status: status, quests: quests, calendar: calendar,
+    journey: journey, log: log, shop: shop, records: records,
+    categoryOptions: categoryOptions, subOptions: subOptions, activityOptions: activityOptions
+  };
+})();

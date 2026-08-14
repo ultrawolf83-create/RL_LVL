@@ -6,7 +6,16 @@ function mkState(levels) {
     { id: 'academic', name: 'Academic', level: levels[1], exp: 0, frozen: false },
     { id: 'mind',     name: 'Mind',     level: levels[2], exp: 0, frozen: false },
     { id: 'personal', name: 'Personal', level: levels[3], exp: 0, frozen: false }
-  ], customTemplates: [], disabledTemplates: [], dev: { paused: false } };
+  ], customTemplates: [], disabledTemplates: [], dev: { paused: false }, dayResults: {} };
+}
+
+function withSubs(state) {
+  var academic = state.categories[1];
+  academic.subs = [
+    { id: 'sb_math', name: 'Math', level: 0, exp: 0, frozen: false },
+    { id: 'sb_sci',  name: 'Science', level: 0, exp: 0, frozen: false }
+  ];
+  return state;
 }
 
 function availState() {
@@ -267,7 +276,7 @@ t.group('quests: penalties');
 var pa = penaltyState();
 pa.daily.quests = [q('physical', 100, false), q('academic', 60, true)];
 var res = Quests.resolveDay(pa, '2026-08-13');
-t.eq(res.losses, [{ categoryId: 'physical', amount: 25 }], 'unfinished quest costs 25%');
+t.eq(res.losses, [{ categoryId: 'physical', subId: null, amount: 25 }], 'unfinished quest costs 25%');
 t.eq(pa.categories[0].exp, 175, 'exp deducted from the right category');
 t.eq(pa.player.streak, 0, 'streak breaks on failure');
 t.eq(res.penaltyQuest !== null, true, 'penalty quest issued');
@@ -347,7 +356,7 @@ t.group('quests: weekly resolution');
 var wk = penaltyState();
 wk.player.streak = 4;
 var wres = Quests.resolveWeek(wk, [q('physical', 200, false), q('academic', 100, true)]);
-t.eq(wres.losses, [{ categoryId: 'physical', amount: 50 }], 'weekly failure costs 25%');
+t.eq(wres.losses, [{ categoryId: 'physical', subId: null, amount: 50 }], 'weekly failure costs 25%');
 t.eq(wk.player.streak, 4, 'weekly failure does not touch the daily streak');
 t.eq(wk.daily.penaltyQuest, null, 'weekly failure creates no penalty quest');
 
@@ -503,6 +512,70 @@ var noPlaceholder = Quests.buildQuest(
   0, 0, '2026-08-14', 0, false);
 t.eq(noPlaceholder.text, 'Plan the week (2 sessions)', 'text without {t} gets the target appended');
 
+t.group('quests: subcategories');
+var sc = withSubs(availState());
+t.eq(Quests.subById(sc, 'academic', 'sb_math').name, 'Math', 'sub looked up by id');
+t.eq(Quests.subById(sc, 'academic', 'nope'), null, 'unknown sub is null');
+t.eq(Quests.subById(sc, 'physical', 'sb_math'), null, 'sub is scoped to its parent');
+t.eq(Quests.isFrozen(sc, 'academic', 'sb_math'), false, 'active sub not frozen');
+sc.categories[1].subs[0].frozen = true;
+t.eq(Quests.isFrozen(sc, 'academic', 'sb_math'), true, 'sub frozen on its own');
+t.eq(Quests.isFrozen(sc, 'academic', 'sb_sci'), false, 'sibling unaffected');
+sc.categories[1].subs[0].frozen = false;
+sc.categories[1].frozen = true;
+t.eq(Quests.isFrozen(sc, 'academic', 'sb_math'), true, 'a frozen parent freezes its subs');
+sc.categories[1].frozen = false;
+
+sc.customTemplates = [{ id: 'ct_calc', categoryId: 'academic', subId: 'sb_math', text: 'Solve {t} calculus problems',
+  how: 'Worked start to finish.', mode: 'count', unit: 'problems', baseTarget: 10, baseExp: 80, pools: ['daily'] }];
+t.eq(Quests.allTemplates(sc, 'daily').some(function (x) { return x.id === 'ct_calc'; }), true, 'section template available');
+sc.categories[1].subs[0].frozen = true;
+t.eq(Quests.allTemplates(sc, 'daily').some(function (x) { return x.id === 'ct_calc'; }), false, 'frozen section drops its templates');
+sc.categories[1].subs[0].frozen = false;
+sc.categories[1].subs = [sc.categories[1].subs[1]];
+t.eq(Quests.allTemplates(sc, 'daily').some(function (x) { return x.id === 'ct_calc'; }), false, 'deleted section drops its templates');
+
+var sq = withSubs(penaltyState());
+sq.categories[1].subs[0].level = 4; sq.categories[1].subs[0].exp = 300;
+sq.daily.quests = [{ id: 'sq1', categoryId: 'academic', subId: 'sb_math', text: 'Solve 10 problems',
+  target: 10, progress: 0, mode: 'count', unit: 'problems', exp: 80, done: false, templateId: 'ct_calc' }];
+var sqRes = Quests.resolveDay(sq, '2026-08-13');
+t.eq(sqRes.losses.length, 2, 'a missed section quest costs both tracks');
+t.eq(sq.categories[1].exp, 180, 'parent lost 20');
+t.eq(sq.categories[1].subs[0].exp, 280, 'section lost 20 as well');
+var sqUndo = Quests.revertPenalty(sq, '2026-08-13');
+t.eq(sqUndo.refunded, 40, 'both losses refunded');
+t.eq(sq.categories[1].exp, 200, 'parent restored');
+t.eq(sq.categories[1].subs[0].exp, 300, 'section restored');
+
+t.group('calendar: month grid');
+var grid = Cal.monthGrid(2026, 7);
+t.eq(grid.length % 7, 0, 'grid is whole weeks');
+t.eq(grid.filter(function (x) { return x; }).length, 31, 'august has 31 days');
+t.eq(grid[grid.indexOf('2026-08-01')], '2026-08-01', 'first day present');
+t.eq(grid.indexOf('2026-08-01'), 5, 'aug 1 2026 is a saturday in a monday-first grid');
+t.eq(Cal.monthLabel(2026, 7), 'August 2026', 'month label');
+t.eq(Cal.shiftMonth(2026, 11, 1), { year: 2027, month: 0 }, 'december rolls into january');
+t.eq(Cal.shiftMonth(2026, 0, -1), { year: 2025, month: 11 }, 'january rolls back into december');
+
+t.group('calendar: day summaries');
+var ds = availState();
+ds.log = [
+  { forDate: '2026-08-10', categoryId: 'physical', exp: 60, gold: 12 },
+  { forDate: '2026-08-10', categoryId: 'mind', exp: 40, gold: 8 },
+  { forDate: '2026-08-11', categoryId: 'physical', exp: 25, gold: 5 }
+];
+ds.daily = { date: '2026-08-10', quests: [], penaltyQuest: null };
+ds.dayResults = { '2026-08-10': { cleared: 5, total: 5, failed: false, lost: 0 } };
+var sum = Cal.daySummary(ds, '2026-08-10');
+t.eq(sum.exp, 100, 'day exp summed across entries');
+t.eq(sum.entries, 2, 'entry count');
+t.eq(sum.byCat.physical, 60, 'exp broken down by category');
+t.eq(sum.result.cleared, 5, 'recorded result surfaced');
+t.eq(Cal.daySummary(ds, '2026-08-12').exp, 0, 'empty day reports zero');
+ds.calendar.restDaysUsed = ['2026-08-11'];
+t.eq(Cal.daySummary(ds, '2026-08-11').type, 'rest', 'rest day typed');
+
 // Awards --------------------------------------------------------------------
 
 t.group('awards');
@@ -525,7 +598,8 @@ t.eq(Awards.byId('monarch').isTitle, true, 'monarch is equippable');
 
 t.group('store');
 var d = Store.defaults();
-t.eq(d.version, 2, 'defaults carry the schema version');
+t.eq(d.version, 3, 'defaults carry the schema version');
+t.eq(d.categories[0].subs, [], 'categories start with no sections');
 t.eq(d.categories.length, 4, 'four starting categories');
 t.eq(d.categories[0].id, 'physical', 'physical first');
 t.eq(d.categories[0].level, 0, 'categories start at level 0');
@@ -539,22 +613,30 @@ t.eq(d.player.restDays.remaining, 3, 'three starting rest days');
 t.eq(Store.validate(d).ok, true, 'defaults validate');
 t.eq(Store.validate({}).ok, false, 'empty object rejected');
 t.eq(Store.validate({ version: 99, categories: [{ id: 'a', level: 1, exp: 0 }], player: {} }).ok, false, 'future version rejected');
-t.eq(Store.validate({ version: 2, categories: [], player: {} }).ok, false, 'empty categories rejected');
-t.eq(Store.validate({ version: 2, categories: [{ id: 'a' }], player: {} }).ok, false, 'malformed category rejected');
+t.eq(Store.validate({ version: 3, categories: [], player: {} }).ok, false, 'empty categories rejected');
+t.eq(Store.validate({ version: 3, categories: [{ id: 'a' }], player: {} }).ok, false, 'malformed category rejected');
 
-t.group('store: v1 to v2 migration');
+t.group('store: migrations');
 var old = { version: 1, player: { name: 'Hunter' }, categories: [
   { id: 'physical', level: 12, exp: 40 }, { id: 'academic', level: 1, exp: 0 }
 ]};
 var migrated = Store.migrate(old);
-t.eq(migrated.version, 2, 'version bumped');
+t.eq(migrated.version, 3, 'version bumped all the way to 3');
+t.eq(migrated.categories[0].subs, [], 'v3 adds the sections array');
+t.eq(migrated.dayResults, {}, 'v3 adds the day-results map');
 t.eq(migrated.categories[0].level, 11, 'a v1 lv12 becomes v2 lv11, preserving real progress');
 t.eq(migrated.categories[1].level, 0, 'a v1 lv1 becomes v2 lv0');
 t.eq(migrated.categories[0].exp, 40, 'exp untouched');
 t.eq(migrated.dev.paused, false, 'dev block added');
 t.eq(migrated.customTemplates, [], 'template arrays added');
 t.eq(migrated.categories[0].frozen, false, 'existing saves are not silently frozen');
-t.eq(Store.migrate(Store.defaults()).version, 2, 'migrating a v2 save is a no-op');
+t.eq(Store.migrate(Store.defaults()).version, 3, 'migrating a current save is a no-op');
+
+var v2 = { version: 2, player: {}, categories: [{ id: 'physical', level: 5, exp: 10, frozen: false }] };
+var v2m = Store.migrate(v2);
+t.eq(v2m.version, 3, 'v2 migrates to v3');
+t.eq(v2m.categories[0].level, 5, 'v2 to v3 does not touch levels');
+t.eq(v2m.categories[0].subs, [], 'v2 to v3 adds sections');
 
 var round = Store.importJSON(Store.exportJSON(d));
 t.eq(round.ok, true, 'export/import round-trips');
