@@ -120,7 +120,7 @@ Removing a category never deletes its log history.
 expToNext(level) = round(100 * 1.12^(level - 1))
 ```
 
-Lv1 → 100, Lv10 → 310, Lv25 → 1,502, Lv50 → 25,700. `BASE` and `GROWTH` are
+Lv1 → 100, Lv10 → 277, Lv25 → 1,518, Lv50 → 25,804. `BASE` and `GROWTH` are
 exported constants so the curve can be retuned in one place.
 
 **Awarding EXP.** `awardExp(category, amount)` adds EXP and cascades level-ups in
