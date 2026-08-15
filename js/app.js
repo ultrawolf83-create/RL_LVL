@@ -739,6 +739,15 @@ var App = (function () {
     'sb-cat': function (el) { ctx.subCat = el.value; paint(); },
     'sb-kind': function (el) { ctx.subKind = el.value; paint(); },
 
+    // Fills the name box from the preset list without a repaint, so a custom
+    // name typed afterwards is not thrown away.
+    'sb-mode': function (el) {
+      var input = document.getElementById('sb-name');
+      if (!input) return;
+      if (el.value === '__custom') { input.value = ''; input.focus(); }
+      else input.value = el.value;
+    },
+
     'sub-scale': function (el) {
       var cat = categoryById(el.getAttribute('data-cat'));
       var sub = Quests.subById(state, el.getAttribute('data-cat'), el.getAttribute('data-id'));
@@ -1000,7 +1009,7 @@ var App = (function () {
   // the other way costs an action you cannot take back.
   var VIEW_ONLY = {
     'lg-cat': 1, 'tm-cat': 1, 'sb-cat': 1, 'sb-kind': 1, 'tp-cat': 1,
-    'group-toggle': 1, 'groups-expand': 1, 'groups-collapse': 1, 'quest-sort': 1,
+    'group-toggle': 1, 'groups-expand': 1, 'groups-collapse': 1, 'quest-sort': 1, 'sb-mode': 1,
     'cal-prev': 1, 'cal-next': 1, 'cal-today': 1, 'cal-pick': 1,
     'export': 1, 'lore-read-all': 1, 'undo': 1
   };

@@ -8,6 +8,7 @@ var UI = (function () {
     { id: 'quests',   label: 'Quests'      },
     { id: 'calendar', label: 'Calendar'    },
     { id: 'journey',  label: 'Main Quests' },
+    { id: 'create',   label: 'Create'      },
     { id: 'archive',  label: 'Archive'     },
     { id: 'log',      label: 'Log'         },
     { id: 'shop',     label: 'Shop'        },
@@ -88,12 +89,25 @@ var UI = (function () {
 
   // Dispatch -----------------------------------------------------------------
 
+  // A renderer that throws would otherwise leave the previous screen sitting
+  // there, so the app looks like it ignored the click. Fail loudly instead.
   function render(state, screen, ctx) {
-    ctx = ctx || {};
+    try {
+      renderScreen(state, screen, ctx || {});
+    } catch (err) {
+      document.getElementById('screen').innerHTML =
+        '<div class="banner">This screen failed to draw: ' + escape(err && err.message) +
+        '. Your save is untouched &mdash; the details are in the browser console.</div>';
+      if (window.console && console.error) console.error('RL_LVL render failed on "' + screen + '"', err);
+    }
+  }
+
+  function renderScreen(state, screen, ctx) {
     var html;
     if (screen === 'quests') html = Screens.quests(state);
     else if (screen === 'calendar') html = Screens.calendar(state, ctx);
     else if (screen === 'archive') html = Screens.archive(state);
+    else if (screen === 'create') html = Screens.create(state);
     else if (screen === 'journey') html = Screens.journey(state);
     else if (screen === 'log') html = Screens.log(state, ctx);
     else if (screen === 'shop') html = Screens.shop(state);

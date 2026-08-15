@@ -23,6 +23,14 @@ var Screens = (function () {
     return html;
   }
 
+  function modeOptions() {
+    var html = '';
+    for (var i = 0; i < Tiers.GAMEMODES.length; i++) {
+      html += '<option value="' + esc(Tiers.GAMEMODES[i]) + '">' + esc(Tiers.GAMEMODES[i]) + '</option>';
+    }
+    return html + '<option value="__custom">Custom&hellip;</option>';
+  }
+
   function tierOptions(selectedId) {
     var html = '';
     for (var i = 0; i < Tiers.TIERS.length; i++) {
@@ -193,7 +201,12 @@ var Screens = (function () {
       '<div class="row">' +
         '<label class="field"><span>Parent attribute</span><select id="sb-cat" data-action="sb-cat">' +
           categoryOptions(state, subParent) + '</select></label>' +
-        '<label class="field"><span>Section name</span><input id="sb-name" placeholder="' +
+        (wantTier
+          ? '<label class="field"><span>Gamemode</span><select id="sb-mode" data-action="sb-mode">' +
+              modeOptions() + '</select></label>'
+          : '') +
+        '<label class="field"><span>' + (wantTier ? 'Name' : 'Section name') + '</span><input id="sb-name" value="' +
+          (wantTier ? esc(Tiers.GAMEMODES[0]) : '') + '" placeholder="' +
           (wantTier ? 'Crystal' : parentTiered ? 'Practice' : 'Math') + '"></label>' +
         (parentTiered
           ? '<label class="field narrow"><span>Type</span><select id="sb-kind" data-action="sb-kind">' +
@@ -505,14 +518,64 @@ var Screens = (function () {
     return out;
   }
 
+  // Create -------------------------------------------------------------------
+
+  function create(state) {
+    var out = panel('How much is it worth?', 'read this once and the numbers stop being guesses',
+      '<div class="guide">' +
+      '<p>Most time-based activities in this app pay about <strong>1 EXP a minute</strong>. That gives you the ' +
+      'only anchor you need:</p>' +
+      '<p class="guide-rule">A quest is worth roughly the <strong>minutes of focused effort</strong> it costs you.</p>' +
+      '<table class="guide-table">' +
+        '<tr><th>The task takes</th><th>Pay about</th><th>Example</th></tr>' +
+        '<tr><td>2&ndash;5 min</td><td>15&ndash;25</td><td>brushing your teeth, making the bed</td></tr>' +
+        '<tr><td>10&ndash;15 min</td><td>40&ndash;60</td><td>a short review, tidying up</td></tr>' +
+        '<tr><td>30 min</td><td>60&ndash;90</td><td>a workout, a reading session</td></tr>' +
+        '<tr><td>1 hour</td><td>100&ndash;150</td><td>a real study block, a training session</td></tr>' +
+        '<tr><td>2&ndash;3 hours</td><td>200&ndash;350</td><td>a full problem set, a long grind</td></tr>' +
+      '</table>' +
+      '<p>Then adjust for how you feel about it, not for how important it sounds:</p>' +
+      '<ul>' +
+        '<li><strong>&times;1.5 if you dread it.</strong> The number is not a description of the task. It is a ' +
+        'bribe. Pay more for the thing you avoid or you will keep avoiding it.</li>' +
+        '<li><strong>&times;0.5 if you would do it anyway.</strong> Paying full price for something you enjoy ' +
+        'quietly steers your whole day toward it.</li>' +
+        '<li><strong>Never pay for an outcome you do not control.</strong> "Win 8 matches" is fair because you ' +
+        'can play more. "Get an A" is a main quest milestone, not a daily.</li>' +
+      '</ul>' +
+      '<p class="guide-rule">Sanity check: a full day of quests pays <strong>250&ndash;400 EXP</strong>. If one ' +
+      'quest is worth more than an entire day, it is a main quest milestone, not a daily.</p>' +
+      '<h4>Weekly quests</h4>' +
+      '<p>They default to 5&times; the daily target for 4&times; the reward. That gap is deliberate: a week of ' +
+      'work done in one sitting should pay slightly less per unit than doing it daily, because the daily version ' +
+      'is the harder discipline. Override both if a template needs it &mdash; brushing your teeth 70 times is not ' +
+      'a weekly quest.</p>' +
+      '<h4>Main quests</h4>' +
+      '<ul>' +
+        '<li><strong>Milestones: 100&ndash;300 each.</strong> A milestone should be a week or two of work. If you ' +
+        'can clear one in an evening, it is a daily quest wearing a costume.</li>' +
+        '<li><strong>Completion payout: 300&ndash;800.</strong> Roughly the sum of the milestones again, so ' +
+        'finishing is worth as much as the whole climb.</li>' +
+        '<li><strong>Boss: 300&ndash;600.</strong> A boss is one decisive event, not accumulated work. Losing ' +
+        'costs 25% of that, so do not set it so high that a bad day is devastating.</li>' +
+        '<li><strong>Gold: 20&ndash;40% of the EXP.</strong> That matches the rate you earn it at naturally.</li>' +
+      '</ul>' +
+      '<p class="muted small">Everything here is a starting point. The one rule worth keeping is that the numbers ' +
+      'steer you: whatever you overpay for is what you will end up doing.</p>' +
+      '</div>');
+
+    out += mainQuestForm(state);
+    out += templatePanel(state);
+    return out;
+  }
+
   // Main quests --------------------------------------------------------------
 
-  function journey(state) {
-    var today = Cal.todayKey();
-    var out = panel('New main quest', 'a long goal you set yourself',
+  function mainQuestForm(state) {
+    return panel('New main quest', 'a long goal you set yourself',
       '<div class="row">' +
         '<label class="field"><span>Name</span><input id="mq-name" placeholder="Get a six-pack"></label>' +
-        '<label class="field"><span>Category</span><select id="mq-cat">' + categoryOptions(state) + '</select></label>' +
+        '<label class="field"><span>Attribute</span><select id="mq-cat">' + categoryOptions(state) + '</select></label>' +
         '<label class="field narrow"><span>Deadline</span><input id="mq-deadline" type="date"></label>' +
       '</div>' +
       '<label class="field"><span>Milestones &mdash; one per line, optional "| EXP" suffix</span>' +
@@ -525,7 +588,11 @@ var Screens = (function () {
         '<label class="field narrow"><span>Boss Gold</span><input id="mq-boss-gold" type="number" min="0" value="150"></label>' +
         '<div class="actions"><button class="btn btn-primary" data-action="mq-create">Accept quest</button></div>' +
       '</div>');
+  }
 
+  function journey(state) {
+    var today = Cal.todayKey();
+    var out = '';
     var body = '';
     for (var i = 0; i < state.mainQuests.length; i++) {
       var q = state.mainQuests[i];
@@ -563,7 +630,8 @@ var Screens = (function () {
         '<div style="margin-top:12px"><button class="btn btn-sm btn-danger" data-action="mq-abandon" data-quest="' + esc(q.id) + '">Abandon</button></div>' +
       '</div>';
     }
-    out += panel('Active quests', '', body || '<div class="empty">No active main quests. Set one above.</div>');
+    out += panel('Active quests', '', body ||
+      '<div class="empty">No active main quests. Write one on the Create screen.</div>');
 
     var done = '';
     for (var d = 0; d < state.mainQuests.length; d++) {
@@ -724,7 +792,19 @@ var Screens = (function () {
         '<div class="actions"><button class="btn btn-primary" data-action="cat-add">Add category</button></div>' +
       '</div>' + cats);
 
-    // Template editor
+    var paused = state.dev && state.dev.paused;
+    out += panel('Developer', paused ? 'paused' : 'running',
+      '<p class="hint">Pausing suspends penalties, streak changes, and gates entirely. Quests still roll and still ' +
+      'pay out &mdash; you simply cannot lose anything. Use it while the app is being tuned.</p>' +
+      '<button class="btn ' + (paused ? 'btn-primary' : 'btn-danger') + '" data-action="toggle-pause">' +
+      (paused ? 'Resume the System' : 'Pause the System') + '</button>');
+
+    return out + recordsTail(state);
+  }
+
+  // Daily and weekly quest templates. Lives on the Create screen.
+  function templatePanel(state) {
+    var i;
     var disabled = state.disabledTemplates || [];
     // Only list templates whose category still exists, so removing a category
     // never leaves dead rows behind.
@@ -749,10 +829,10 @@ var Screens = (function () {
     for (i = 0; i < customs.length; i++) rows += tplRow(customs[i], true);
     for (i = 0; i < builtins.length; i++) rows += tplRow(builtins[i], false);
 
-    out += panel('Quest templates', customs.length + ' custom &middot; ' + builtins.length + ' built-in',
-      '<p class="hint">Daily and weekly quests are rolled from these. Write your own, or switch off any you never ' +
-      'want to see. Point one at a section to make it a section quest. Weekly versions use 5&times; the target and ' +
-      '4&times; the reward unless you set them yourself.</p>' +
+    return panel('Daily and weekly quests', customs.length + ' custom &middot; ' + builtins.length + ' built-in',
+      '<p class="hint">Daily and weekly quests are rolled from these templates. Write your own, or switch off any ' +
+      'you never want to see. Point one at a section to make it a section quest. Weekly versions use 5&times; the ' +
+      'target and 4&times; the reward unless you set them yourself.</p>' +
       '<div class="row">' +
         '<label class="field"><span>Quest text &mdash; use {t} where the number goes</span><input id="tp-text" placeholder="Solve {t} calculus problems"></label>' +
         '<label class="field"><span>Category</span><select id="tp-cat" data-action="tp-cat">' + categoryOptions(state) + '</select></label>' +
@@ -768,15 +848,10 @@ var Screens = (function () {
           '<option value="daily,weekly">Daily + weekly</option><option value="daily">Daily only</option><option value="weekly">Weekly only</option></select></label>' +
         '<div class="actions"><button class="btn btn-primary" data-action="tpl-add">Add template</button></div>' +
       '</div><div style="margin-top:16px">' + rows + '</div>');
+  }
 
-    var paused = state.dev && state.dev.paused;
-    out += panel('Developer', paused ? 'paused' : 'running',
-      '<p class="hint">Pausing suspends penalties, streak changes, and gates entirely. Quests still roll and still ' +
-      'pay out &mdash; you simply cannot lose anything. Use it while the app is being tuned.</p>' +
-      '<button class="btn ' + (paused ? 'btn-primary' : 'btn-danger') + '" data-action="toggle-pause">' +
-      (paused ? 'Resume the System' : 'Pause the System') + '</button>');
-
-    out += panel('Player', '',
+  function recordsTail(state) {
+    var out = panel('Player', '',
       '<div class="row"><label class="field"><span>Name</span><input id="pl-name" value="' + esc(state.player.name) + '"></label>' +
       '<div class="actions"><button class="btn" data-action="save-name">Save</button></div></div>' +
       '<label class="field"><span>Options</span><div class="small">' +
@@ -784,7 +859,7 @@ var Screens = (function () {
       '<label><input type="checkbox" data-action="toggle-voice"' + (state.settings.systemVoice ? ' checked' : '') + '> System voice</label>' +
       '</div></label>');
 
-    var backups = Store.listBackups(), bHtml = '';
+    var backups = Store.listBackups(), bHtml = '', i;
     for (i = 0; i < backups.length; i++) {
       var bk = backups[i];
       bHtml += '<div class="rec-sealed-row"><span class="rec-no">SLOT ' + bk.slot + '</span>' +
@@ -811,7 +886,7 @@ var Screens = (function () {
 
   return {
     bind: bind, status: status, quests: quests, calendar: calendar, archive: archive,
-    journey: journey, log: log, shop: shop, records: records,
+    journey: journey, log: log, shop: shop, records: records, create: create,
     categoryOptions: categoryOptions, subOptions: subOptions, activityOptions: activityOptions
   };
 })();

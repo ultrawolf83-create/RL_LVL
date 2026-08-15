@@ -69,6 +69,18 @@ never inflate your rank.
 Sections can be frozen individually, and a frozen parent freezes all of its
 sections. Point a custom quest template at a section to make it a section quest.
 
+## Create
+
+One screen for authoring everything: main quests, and the templates your daily
+and weekly quests are rolled from. It opens with a guide on **how much a quest
+should be worth**, anchored to the app's real economy — most time activities pay
+about 1 EXP a minute, so a quest is worth roughly the minutes of focused effort
+it costs.
+
+The part worth internalising: pay **more** for what you dread and **less** for
+what you'd do anyway. The number isn't a description of the task, it's a bribe.
+Whatever you overpay for is what you'll end up doing.
+
 ## The Threshold Program
 
 There is a story buried in this thing, and it does not come out willingly.
@@ -94,6 +106,10 @@ Thirteen rungs, and note that tiers 2 and 1 have no mid rung — that is the
 community's convention, not an oversight.
 
 Sections of Minecraft PvP come in two kinds, chosen when you create one:
+
+Creating a kit gives you a **gamemode** dropdown — Crystal, Sword, Axe, Mace,
+SMP, DiaSMP, Vanilla, UHC, Pot, NethPot, Elytra, Bedwars, or a custom name —
+alongside the **starting tier** and TR.
 
 - A **kit** — Crystal, Sword, Axe. Holds no EXP. It is two things you set
   yourself: the tier you hold and a **TR from 1 to 100**. No progress bar

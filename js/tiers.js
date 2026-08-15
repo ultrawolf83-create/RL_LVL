@@ -32,6 +32,13 @@ var Tiers = (function () {
 
   var TR_MIN = 1, TR_MAX = 100;
 
+  // The gamemodes the community actually tiers, so a kit can be picked rather
+  // than typed. Not exhaustive on purpose - custom stays available.
+  var GAMEMODES = [
+    'Crystal', 'Sword', 'Axe', 'Mace', 'SMP', 'DiaSMP',
+    'Vanilla', 'UHC', 'Pot', 'NethPot', 'Elytra', 'Bedwars'
+  ];
+
   // What the whole climb ahead of you is worth, in attribute EXP, however far
   // up the ladder you joined it. Split evenly across the rungs you have left.
   //
@@ -154,6 +161,7 @@ var Tiers = (function () {
 
   return {
     TIERS: TIERS, TR_MIN: TR_MIN, TR_MAX: TR_MAX, PROMOTION_BUDGET: PROMOTION_BUDGET,
+    GAMEMODES: GAMEMODES,
     byId: byId, rankOf: rankOf, rungsAhead: rungsAhead, ladderValue: ladderValue, perRung: perRung,
     tierOf: tierOf, peakOf: peakOf, startOf: startOf,
     clampTr: clampTr, newSection: newSection, newLevelSection: newLevelSection,

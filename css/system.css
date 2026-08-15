@@ -414,6 +414,32 @@ input.tr-input { -moz-appearance: textfield; }
 .quest-actions { display: flex; gap: 6px; align-items: center; flex: none; }
 .quest-prog { width: 96px; flex: none; text-align: right; font-size: 10.5px; color: var(--muted); letter-spacing: .5px; }
 
+/* Guide -------------------------------------------------------------------- */
+
+.guide { color: var(--text-2); font-size: 12.5px; line-height: 1.75; }
+.guide p { margin: 0 0 12px; }
+.guide ul { margin: 0 0 14px; padding-left: 18px; }
+.guide li { margin-bottom: 7px; }
+.guide strong { color: var(--text); font-weight: 400; }
+.guide h4 {
+  margin: 20px 0 10px; font-size: 11px; letter-spacing: 2.4px;
+  text-transform: uppercase; color: var(--accent); font-weight: 700;
+}
+.guide-rule {
+  border-left: 2px solid var(--accent); padding: 8px 0 8px 12px;
+  background: linear-gradient(90deg, rgba(63,157,245,.08), transparent);
+  color: var(--text);
+}
+.guide-table { width: 100%; border-collapse: collapse; margin: 0 0 16px; font-size: 12px; }
+.guide-table th {
+  text-align: left; font-size: 9px; letter-spacing: 1.6px; text-transform: uppercase;
+  color: var(--muted); font-weight: 400; padding: 0 10px 6px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.guide-table td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+.guide-table td:nth-child(2) { color: var(--accent-bright); white-space: nowrap; }
+.guide-table td:nth-child(3) { color: var(--muted); }
+
 /* Quest groups ------------------------------------------------------------- */
 
 .qtools {
