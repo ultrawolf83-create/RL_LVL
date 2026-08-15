@@ -34,19 +34,50 @@ def lan_address():
         probe.close()
 
 
+def open_when_ready(port):
+    """Open a browser once the socket is actually accepting connections.
+
+    Launching the browser before the server binds gives a connection error and
+    a page the user then has to reload by hand, which is the exact confusion
+    this script exists to avoid. The query string differs every run so no
+    cached copy can be served in place of the current one.
+    """
+    import random
+    import threading
+    import time
+    import webbrowser
+
+    def go():
+        for _ in range(50):
+            try:
+                import socket
+                probe = socket.create_connection(("127.0.0.1", port), 0.2)
+                probe.close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        webbrowser.open("http://localhost:%d/index.html?v=%d" % (port, random.randrange(10 ** 9)))
+
+    threading.Thread(target=go, daemon=True).start()
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     lan = "lan" in args
+    launch = "open" in args
     ports = [a for a in args if a.isdigit()]
     port = int(ports[0]) if ports else 8777
 
+    host = "0.0.0.0" if lan else "127.0.0.1"
     if lan:
         # Bind every interface so a phone on the same Wi-Fi can reach it.
         # Anyone on your network can too, so use this for testing, not always.
         print("serving on http://%s:%d  (open this on your phone)" % (lan_address(), port))
-        print("also http://localhost:%d" % port)
-        ThreadingHTTPServer(("0.0.0.0", port), NoCacheHandler).serve_forever()
-    else:
-        print("serving on http://localhost:%d (no-cache)" % port)
+    print("serving on http://localhost:%d (no-cache)" % port)
+    if not lan:
         print("add 'lan' to let a phone on the same Wi-Fi connect: python devserver.py %d lan" % port)
-        ThreadingHTTPServer(("127.0.0.1", port), NoCacheHandler).serve_forever()
+
+    if launch:
+        open_when_ready(port)
+
+    ThreadingHTTPServer((host, port), NoCacheHandler).serve_forever()
