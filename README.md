@@ -103,9 +103,24 @@ put in — training, matches, aim, VOD review — plus every rung you climb.
 
 **Starting tier is free; climbing pays.** Set the tier you actually hold when you
 create the section and it costs nothing. Every rung you then climb **past your
-peak** pays EXP into the attribute, worth the gap between the two rungs. HT4 to
-LT3 is 3,000. LT1 to HT1 is 25,000. Climbing the whole ladder from LT5 pays
-80,000, which is roughly LV40 on the attribute.
+peak** pays EXP into the attribute.
+
+**The award scales to the tier you started at.** The climb ahead of you is worth
+9,000 EXP wherever you join the ladder, split evenly across the rungs you have
+left — so a rung is worth roughly a rung, not whatever the raw gap happens to be.
+Each section shows its own rate next to it.
+
+| Start | Rungs left | Per rung |
+|---|---|---|
+| LT5 | 12 | 750 |
+| HT4 | 7 | 1,286 |
+| LT2 | 3 | 3,000 |
+| LT1 | 1 | 9,000 |
+
+Without this an LT2 starter would be handed 12,000 EXP for one promotion — the
+raw gaps run from 400 at the bottom of the ladder to 25,000 at the top — and a
+single click would outrun everything else in the app. A full climb is now about
+LV21 on the attribute, so logged practice stays the bulk of it.
 
 Drop back down and nothing is taken; your peak stands, and re-climbing ground you
 were already paid for pays nothing. Only new height earns.
@@ -214,13 +229,14 @@ Everything is plain files you can edit.
 | Categories, activities, EXP rates | Records → Categories, or `js/state.js` — `defaults()` |
 | Achievements | `js/awards.js` — `DEFS` |
 | The lore, and when it unseals | `js/lore.js` — `ENTRIES`, the `at` field |
-| Tier names, and what a rung pays | `js/tiers.js` — `TIERS`, the `min` field |
+| Tier names | `js/tiers.js` — `TIERS` |
+| What a full tier climb is worth | `js/tiers.js` — `PROMOTION_BUDGET` |
 | Colors and layout | `css/system.css` |
 | Screen markup | `js/screens.js` |
 
 ## Tests
 
-Open **`tests.html`** in the same browser. It runs 470 assertions against the
+Open **`tests.html`** in the same browser. It runs 482 assertions against the
 logic modules and prints `PASS n / FAIL n`. Run it after any edit to the files
 above — it will catch a mistuned curve or a broken penalty rule immediately.
 

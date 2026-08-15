@@ -159,6 +159,24 @@ t.eq(Tiers.isTierScaled(null), false, 'null is not tiered');
 t.eq(Tiers.byId('ht4').label, 'HT4', 'tier lookup by id');
 t.eq(Tiers.byId('nope'), null, 'unknown tier id is null');
 
+t.group('tiers: awards scale to the starting tier');
+t.eq(Tiers.rungsAhead(Tiers.byId('lt5')), 12, 'a rookie has twelve rungs ahead');
+t.eq(Tiers.rungsAhead(Tiers.byId('lt2')), 3, 'an LT2 starter has three');
+t.eq(Tiers.rungsAhead(Tiers.byId('ht1')), 0, 'nothing is ahead of the top');
+
+t.eq(Tiers.perRung(Tiers.byId('lt5')), 750, 'a rookie earns 750 a rung');
+t.eq(Tiers.perRung(Tiers.byId('lt2')), 3000, 'an LT2 starter earns 3000 a rung, having fewer left');
+t.eq(Tiers.perRung(Tiers.byId('ht1')), 0, 'the top rung earns nothing further');
+
+// The whole climb is worth the same budget wherever you join it. That is the
+// point: it stops a high starter being handed a fortune for one promotion.
+t.eq(Tiers.ladderValue(Tiers.byId('lt5'), Tiers.byId('ht1')), Tiers.PROMOTION_BUDGET, 'full climb from LT5');
+t.eq(Tiers.ladderValue(Tiers.byId('lt2'), Tiers.byId('ht1')), Tiers.PROMOTION_BUDGET, 'full climb from LT2');
+t.eq(Tiers.ladderValue(Tiers.byId('lt1'), Tiers.byId('ht1')), Tiers.PROMOTION_BUDGET, 'full climb from LT1');
+t.eq(Tiers.ladderValue(Tiers.byId('lt5'), Tiers.byId('lt5')), 0, 'standing still is worth nothing');
+t.eq(Tiers.ladderValue(Tiers.byId('ht1'), Tiers.byId('ht1')), 0, 'no divide-by-zero at the top');
+t.eq(Tiers.ladderValue(Tiers.byId('lt3'), Tiers.byId('mt5')), 0, 'below your start is worth nothing');
+
 t.group('tiers: starting tier is free, climbing pays');
 var sec = Tiers.newSection('x', 'Crystal', 'ht4', 60);
 t.eq(Tiers.tierOf(sec).label, 'HT4', 'the section opens at the declared tier');
@@ -166,10 +184,10 @@ t.eq(Tiers.startOf(sec).label, 'HT4', 'and records it as the starting tier');
 t.eq(Tiers.peakOf(sec).label, 'HT4', 'peak starts level with it');
 t.eq(sec.exp, 0, 'a tiered section carries no EXP of its own');
 
-// Climbing past the peak pays the difference between the two rungs.
 var up = Tiers.setTier(sec, 'lt3');
 t.eq(up.ok, true, 'promotion succeeds');
-t.eq(up.award, 3000, 'LT3 minus HT4 is the payout');
+t.eq(up.award, Tiers.perRung(Tiers.byId('ht4')), 'one rung pays one rung');
+t.eq(up.award, 1286, 'an HT4 starter has seven rungs left, so a rung is 1286');
 t.eq(up.demoted, false, 'a promotion is not a demotion');
 t.eq(Tiers.peakOf(sec).label, 'LT3', 'peak advances with it');
 
@@ -183,7 +201,7 @@ t.eq(Tiers.peakOf(sec).label, 'LT3', 'the peak did not');
 
 // Re-climbing ground you were already paid for pays nothing.
 t.eq(Tiers.setTier(sec, 'lt3').award, 0, 'reclaiming your peak is not paid twice');
-t.eq(Tiers.setTier(sec, 'mt3').award, 4000, 'but new ground above the peak is paid');
+t.eq(Tiers.setTier(sec, 'mt3').award > 0, true, 'but new ground above the peak is paid');
 t.eq(Tiers.peakOf(sec).label, 'MT3', 'peak advances again');
 
 t.eq(Tiers.setTier(sec, 'mt3').ok, false, 'setting the tier you already hold is a no-op');
@@ -191,17 +209,22 @@ t.eq(Tiers.setTier(sec, 'mt3').same, true, 'and says so');
 t.eq(Tiers.setTier(sec, 'nope').ok, false, 'an unknown tier is rejected');
 t.eq(Tiers.setTier(sec, 'nope').award, 0, 'a rejected move pays nothing');
 
-// Starting high must not hand out back-pay for rungs you never climbed here.
-var veteran = Tiers.newSection('v', 'Sword', 'lt1', 80);
-t.eq(Tiers.peakOf(veteran).label, 'LT1', 'a veteran opens at their real tier');
-t.eq(Tiers.setTier(veteran, 'ht1').award, 25000, 'only the rung above the start pays');
-var rookie = Tiers.newSection('r', 'Axe', 'lt5', 10);
-t.eq(Tiers.setTier(rookie, 'ht1').award, 80000, 'a rookie climbing the whole ladder is paid the whole ladder');
+// The headline case: entering at your real elite tier no longer pays a fortune.
+var veteran = Tiers.newSection('v', 'Sword', 'lt2', 80);
+t.eq(Tiers.setTier(veteran, 'ht2').award, 3000, 'LT2 to HT2 pays 3000, not the 12000 raw gap');
 
-// The full ladder, climbed one rung at a time, pays exactly the top threshold.
-var walker = Tiers.newSection('w', 'Walk', 'lt5', 1), paid = 0;
-for (var tw = 1; tw < Tiers.TIERS.length; tw++) paid += Tiers.setTier(walker, Tiers.TIERS[tw].id).award;
-t.eq(paid, 80000, 'climbing rung by rung pays the same as jumping');
+// Whatever tier you start at, the whole climb pays the same, and climbing rung
+// by rung pays exactly what jumping straight to the top pays.
+var evenTotals = true, evenVsJump = true;
+for (var st = 0; st < Tiers.TIERS.length - 1; st++) {
+  var walker = Tiers.newSection('w', 'Walk', Tiers.TIERS[st].id, 1), paid = 0;
+  for (var tw = st + 1; tw < Tiers.TIERS.length; tw++) paid += Tiers.setTier(walker, Tiers.TIERS[tw].id).award;
+  if (paid !== Tiers.PROMOTION_BUDGET) evenTotals = false;
+  var jumper = Tiers.newSection('j', 'Jump', Tiers.TIERS[st].id, 1);
+  if (Tiers.setTier(jumper, 'ht1').award !== paid) evenVsJump = false;
+}
+t.eq(evenTotals, true, 'every starting tier climbs to the same total');
+t.eq(evenVsJump, true, 'rung by rung pays exactly what jumping pays, with no rounding drift');
 
 // Lore ----------------------------------------------------------------------
 
@@ -959,7 +982,8 @@ t.eq(conv.tr >= 1 && conv.tr <= 100, true, 'TR is seeded inside range');
 t.eq(Math.round(conv.tr), 43, 'and carries its old position within the tier');
 t.eq(v7.categories[0].level, 2, 'the parent attribute is untouched by the conversion');
 t.eq(Tiers.setTier(conv, 'ht4').ok, false, 'it is already where it was');
-t.eq(Tiers.setTier(conv, 'lt3').award, 3000, 'and only climbing from here pays');
+t.eq(Tiers.setTier(conv, 'lt3').award, Tiers.perRung(Tiers.byId('ht4')),
+     'and climbing from here pays a rung scaled to that start');
 
 t.group('store: retiring Mind');
 var untouched = { version: 3, player: {}, log: [], categories: [

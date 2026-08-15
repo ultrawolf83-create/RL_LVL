@@ -291,6 +291,7 @@ input.tr-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0;
 input.tr-input { -moz-appearance: textfield; }
 
 .tr-read { color: var(--accent-bright); letter-spacing: 1.2px; }
+.rung-worth { color: #7a6ab8; font-size: 9.5px; letter-spacing: .8px; }
 
 .cat-note {
   margin: 6px 0 0 14px; font-size: 9.5px; letter-spacing: 1px;

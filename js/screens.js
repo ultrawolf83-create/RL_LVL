@@ -102,10 +102,15 @@ var Screens = (function () {
             meter = Tiers.clampTr(sb.tr);
             right = '<span class="tr-read">TR ' + Tiers.clampTr(sb.tr) + '</span>' +
                     (Tiers.rankOf(peak) > Tiers.rankOf(tier)
-                      ? ' <span class="muted small">peak ' + peak.label + '</span>' : '');
+                      ? ' <span class="muted small">peak ' + peak.label + '</span>' : '') +
+                    (Tiers.rungsAhead(Tiers.startOf(sb)) > 0
+                      ? ' <span class="rung-worth">+' + num(Tiers.perRung(Tiers.startOf(sb))) + '/rung</span>'
+                      : ' <span class="muted small">ladder complete</span>');
+            var rung = Tiers.perRung(Tiers.startOf(sb));
             controls =
               '<select class="tier-pick" data-action="sub-tier" data-cat="' + esc(c.id) + '" data-id="' + esc(sb.id) + '" ' +
-              'title="Set this section\'s tier">' + tierOptions(tier.id) + '</select>' +
+              'title="Started at ' + esc(Tiers.startOf(sb).label) + '. Each rung above your peak pays ' +
+              num(rung) + ' EXP to ' + esc(c.name) + '.">' + tierOptions(tier.id) + '</select>' +
               '<input class="tr-input" type="number" min="' + Tiers.TR_MIN + '" max="' + Tiers.TR_MAX + '" ' +
               'value="' + Tiers.clampTr(sb.tr) + '" data-action="sub-tr" data-cat="' + esc(c.id) + '" ' +
               'data-id="' + esc(sb.id) + '" title="Your TR in this kit, 1 to 100">';
@@ -162,7 +167,9 @@ var Screens = (function () {
       (parentTiered
         ? '<p class="hint">Sections of this attribute are kits, and they hold no EXP. Each is a tier you ' +
           'declare and a TR from 1 to 100 that you set. Start at the tier you actually hold &mdash; that much is ' +
-          'free &mdash; and every rung you climb <em>past</em> it pays EXP into the attribute itself.</p>'
+          'free &mdash; and every rung you climb <em>past</em> it pays EXP into the attribute itself. ' +
+          'The climb ahead of you is worth ' + num(Tiers.PROMOTION_BUDGET) + ' EXP wherever you join it, split ' +
+          'across the rungs you have left, so starting high does not hand you a fortune for one promotion.</p>'
         : '<p class="hint">Add Math and Science under Academic, or Lifting and Running under Physical. ' +
           'A section keeps its own level, and time logged to it credits both the section and its parent.</p>') +
       '<div class="row">' +

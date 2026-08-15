@@ -8,9 +8,9 @@
 // Note the shape of the ladder: tiers 5 through 3 have Low/Mid/High, but 2 and
 // 1 have only Low/High. That is the community's convention, not a mistake.
 //
-// `min` is no longer a progress threshold. It survives as the ladder's value
-// scale: promoting past your peak pays the parent attribute the difference,
-// so a rung near the top is worth far more than one near the bottom.
+// `min` is no longer a progress threshold and no longer sets what a rung pays.
+// It survives only so an old save's EXP can be read back as a tier during
+// migration.
 var Tiers = (function () {
   'use strict';
 
@@ -31,6 +31,16 @@ var Tiers = (function () {
   ];
 
   var TR_MIN = 1, TR_MAX = 100;
+
+  // What the whole climb ahead of you is worth, in attribute EXP, however far
+  // up the ladder you joined it. Split evenly across the rungs you have left.
+  //
+  // Paying the raw gap between rungs does not work: those gaps are wildly
+  // uneven (400 at the bottom, 25,000 at the top), so someone entering at their
+  // real tier of LT2 would be handed 12,000 EXP for a single promotion and
+  // outrun the rest of the app in one move. Scaling by where you started keeps
+  // one rung worth roughly one rung.
+  var PROMOTION_BUDGET = 9000;
 
   function byId(id) {
     for (var i = 0; i < TIERS.length; i++) if (TIERS[i].id === id) return TIERS[i];
@@ -60,9 +70,30 @@ var Tiers = (function () {
     };
   }
 
-  // Move a section to a tier. Climbing past your peak pays the parent the
-  // difference between the two rungs; the tier you started at is free, and
-  // ground you have already been paid for is never paid twice.
+  // Rungs between a starting tier and the top of the ladder.
+  function rungsAhead(startTier) {
+    return Math.max(0, (TIERS.length - 1) - rankOf(startTier));
+  }
+
+  // EXP a section has banked by standing at `tier`, given where it started.
+  // Awards are the difference of two of these, so they telescope exactly:
+  // climbing rung by rung pays the same total as jumping straight up.
+  function ladderValue(startTier, tier) {
+    var ahead = rungsAhead(startTier);
+    if (ahead <= 0) return 0;
+    var climbed = Math.max(0, rankOf(tier) - rankOf(startTier));
+    return Math.round(PROMOTION_BUDGET * climbed / ahead);
+  }
+
+  // What one more rung is worth to a section, for display.
+  function perRung(startTier) {
+    var ahead = rungsAhead(startTier);
+    return ahead > 0 ? Math.round(PROMOTION_BUDGET / ahead) : 0;
+  }
+
+  // Move a section to a tier. Climbing past your peak pays the parent; the tier
+  // you started at is free, and ground you have already been paid for is never
+  // paid twice.
   function setTier(section, tierId) {
     var target = byId(tierId);
     if (!target) return { ok: false, error: 'Unknown tier.', award: 0 };
@@ -73,7 +104,8 @@ var Tiers = (function () {
     var peak = peakOf(section);
     var award = 0;
     if (rankOf(target) > rankOf(peak)) {
-      award = target.min - peak.min;
+      var start = startOf(section);
+      award = Math.max(0, ladderValue(start, target) - ladderValue(start, peak));
       section.peakTierId = target.id;
     }
     section.tierId = target.id;
@@ -91,8 +123,8 @@ var Tiers = (function () {
   function isTierScaled(category) { return !!(category && category.scale === 'tier'); }
 
   return {
-    TIERS: TIERS, TR_MIN: TR_MIN, TR_MAX: TR_MAX,
-    byId: byId, rankOf: rankOf,
+    TIERS: TIERS, TR_MIN: TR_MIN, TR_MAX: TR_MAX, PROMOTION_BUDGET: PROMOTION_BUDGET,
+    byId: byId, rankOf: rankOf, rungsAhead: rungsAhead, ladderValue: ladderValue, perRung: perRung,
     tierOf: tierOf, peakOf: peakOf, startOf: startOf,
     clampTr: clampTr, newSection: newSection, setTier: setTier, setTr: setTr,
     isTierScaled: isTierScaled
