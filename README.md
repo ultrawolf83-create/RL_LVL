@@ -93,10 +93,17 @@ community ladder:
 Thirteen rungs, and note that tiers 2 and 1 have no mid rung — that is the
 community's convention, not an oversight.
 
-**A tiered section holds no EXP.** It is two things you set yourself: the tier
-you hold, and a **TR from 1 to 100**. That's it — no progress bar creeping toward
-the next rung, because that is not how tiers work. The bar under a section shows
-your TR.
+Sections of Minecraft PvP come in two kinds, chosen when you create one:
+
+- A **kit** — Crystal, Sword, Axe. Holds no EXP. It is two things you set
+  yourself: the tier you hold and a **TR from 1 to 100**. No progress bar
+  creeping toward the next rung, because that is not how tiers work; the bar
+  shows your TR.
+- A **practice** section — training that is not a rank. An ordinary level track
+  with EXP, exactly like a section under any other attribute.
+
+The `⇄` button on a section converts it between the two. Converting starts the
+new track from scratch, since there is no honest conversion between EXP and rank.
 
 **The attribute is the practice track.** Minecraft PvP's level is the work you
 put in — training, matches, aim, VOD review — plus every rung you climb.
@@ -236,7 +243,7 @@ Everything is plain files you can edit.
 
 ## Tests
 
-Open **`tests.html`** in the same browser. It runs 482 assertions against the
+Open **`tests.html`** in the same browser. It runs 501 assertions against the
 logic modules and prints `PASS n / FAIL n`. Run it after any edit to the files
 above — it will catch a mistuned curve or a broken penalty rule immediately.
 

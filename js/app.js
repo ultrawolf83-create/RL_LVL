@@ -123,9 +123,11 @@ var App = (function () {
     for (i = 0; i < res.levelsGained.length; i++) {
       levelQueue.push({ kind: 'level', name: cat.name, level: res.levelsGained[i] });
     }
-    // Tiered sections hold no EXP track — their standing is declared, not
-    // earned — so logged work credits only the attribute.
-    var sub = Tiers.isTierScaled(cat) ? null : Quests.subById(state, categoryId, subId);
+    // A tiered section holds no EXP track — its standing is declared, not
+    // earned — so logged work credits only the attribute. A practice section
+    // under the same attribute still levels normally.
+    var sub = Quests.subById(state, categoryId, subId);
+    if (sub && Tiers.isTierSection(cat, sub)) sub = null;
     if (sub) {
       var sres = Engine.awardExp(sub, amount);
       for (i = 0; i < sres.levelsGained.length; i++) {
@@ -649,18 +651,32 @@ var App = (function () {
       }
       var subId = 'sb_' + Date.now().toString(36);
       var startedAt = '';
-      if (Tiers.isTierScaled(cat)) {
+      if (Tiers.isTierScaled(cat) && (val('sb-kind') || 'tier') === 'tier') {
         var tier = Tiers.byId(val('sb-tier')) || Tiers.TIERS[0];
         cat.subs.push(Tiers.newSection(subId, name, tier.id, numVal('sb-tr') || 50));
         startedAt = ' at ' + tier.label;
       } else {
-        cat.subs.push({ id: subId, name: name, level: 0, exp: 0, frozen: false });
+        cat.subs.push(Tiers.newLevelSection(subId, name));
       }
       say(name + ' registered under ' + cat.name + startedAt + '.', 'Added ' + name + startedAt + '.', 'good');
       save(); flush(); paint();
     },
 
     'sb-cat': function (el) { ctx.subCat = el.value; paint(); },
+    'sb-kind': function (el) { ctx.subKind = el.value; paint(); },
+
+    'sub-scale': function (el) {
+      var cat = categoryById(el.getAttribute('data-cat'));
+      var sub = Quests.subById(state, el.getAttribute('data-cat'), el.getAttribute('data-id'));
+      if (!cat || !sub) return;
+      var toTier = !Tiers.isTierSection(cat, sub);
+      if (!window.confirm('Convert ' + sub.name + ' to ' + (toTier ? 'a kit with a tier' : 'a practice track with levels') +
+                          '? It starts the new track from scratch.')) return;
+      Tiers.setScale(sub, toTier ? 'tier' : 'level');
+      say(sub.name + ' is now ' + (toTier ? 'a kit, starting at LT5.' : 'a practice track, starting at LV0.'),
+          sub.name + ' converted.', 'info');
+      save(); flush(); paint();
+    },
 
     // The tier you start at is free. Climbing past your peak pays the parent
     // attribute the difference between the rungs, so real improvement earns

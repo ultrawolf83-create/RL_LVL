@@ -177,6 +177,36 @@ t.eq(Tiers.ladderValue(Tiers.byId('lt5'), Tiers.byId('lt5')), 0, 'standing still
 t.eq(Tiers.ladderValue(Tiers.byId('ht1'), Tiers.byId('ht1')), 0, 'no divide-by-zero at the top');
 t.eq(Tiers.ladderValue(Tiers.byId('lt3'), Tiers.byId('mt5')), 0, 'below your start is worth nothing');
 
+t.group('tiers: a section can opt out of its parent scale');
+var tierParent = { id: 'mcpvp', scale: 'tier' };
+var levelParent = { id: 'academic', scale: 'level' };
+t.eq(Tiers.isTierSection(tierParent, { scale: 'tier' }), true, 'a kit under a tiered attribute is tiered');
+t.eq(Tiers.isTierSection(tierParent, { scale: 'level' }), false, 'a practice section under it is not');
+t.eq(Tiers.isTierSection(tierParent, {}), true, 'a section with no scale inherits its parent');
+t.eq(Tiers.isTierSection(levelParent, {}), false, 'and inherits a level parent too');
+t.eq(Tiers.isTierSection(levelParent, { scale: 'tier' }), true, 'an explicit scale wins over the parent');
+
+var prac = Tiers.newLevelSection('p', 'Practice');
+t.eq(prac.scale, 'level', 'a practice section is level-scaled');
+t.eq(prac.tierId, undefined, 'and carries no tier');
+t.eq(Tiers.isTierSection(tierParent, prac), false, 'so it stays untiered under Minecraft PvP');
+t.eq(Engine.awardExp(prac, 250).gained, 250, 'and takes EXP like any other section');
+
+// Converting drops the fields of the track being left behind.
+var conv = Tiers.newSection('c', 'Crystal', 'ht4', 62);
+Tiers.setScale(conv, 'level');
+t.eq(conv.scale, 'level', 'converted to a level track');
+t.eq(conv.tierId, undefined, 'tier fields removed');
+t.eq(conv.tr, undefined, 'TR removed');
+t.eq([conv.level, conv.exp], [0, 0], 'the new track starts fresh');
+
+Tiers.setScale(conv, 'tier');
+t.eq(conv.scale, 'tier', 'converted back to a kit');
+t.eq(Tiers.tierOf(conv).label, 'LT5', 'starting at the bottom of the ladder');
+t.eq(Tiers.startOf(conv).label, 'LT5', 'with its start recorded there');
+t.eq(conv.tr, 50, 'and a default TR');
+t.eq(conv.name, 'Crystal', 'the name survives the round trip');
+
 t.group('tiers: starting tier is free, climbing pays');
 var sec = Tiers.newSection('x', 'Crystal', 'ht4', 60);
 t.eq(Tiers.tierOf(sec).label, 'HT4', 'the section opens at the declared tier');
@@ -913,7 +943,7 @@ t.eq(Awards.byId('monarch').isTitle, true, 'monarch is equippable');
 
 t.group('store');
 var d = Store.defaults();
-t.eq(d.version, 7, 'defaults carry the schema version');
+t.eq(d.version, 8, 'defaults carry the schema version');
 t.eq(d.categories[0].subs, [], 'categories start with no sections');
 t.eq(d.categories.length, 4, 'four starting attributes');
 t.eq(d.categories.map(function (x) { return x.id; }), ['physical', 'academic', 'personal', 'mcpvp'], 'minecraft pvp ships as its own attribute');
@@ -942,7 +972,7 @@ var old = { version: 1, player: { name: 'Hunter' }, categories: [
   { id: 'physical', level: 12, exp: 40 }, { id: 'academic', level: 1, exp: 0 }
 ]};
 var migrated = Store.migrate(old);
-t.eq(migrated.version, 7, 'version bumped all the way to 7');
+t.eq(migrated.version, 8, 'version bumped all the way to 8');
 t.eq(migrated.categories[0].scale, 'level', 'v6 gives old categories a scale');
 t.eq(migrated.categories[0].subs, [], 'v3 adds the sections array');
 t.eq(migrated.dayResults, {}, 'v3 adds the day-results map');
@@ -952,13 +982,13 @@ t.eq(migrated.categories[0].exp, 40, 'exp untouched');
 t.eq(migrated.dev.paused, false, 'dev block added');
 t.eq(migrated.customTemplates, [], 'template arrays added');
 t.eq(migrated.categories[0].frozen, false, 'existing saves are not silently frozen');
-t.eq(Store.migrate(Store.defaults()).version, 7, 'migrating a current save is a no-op');
+t.eq(Store.migrate(Store.defaults()).version, 8, 'migrating a current save is a no-op');
 t.eq(Store.migrate(Store.defaults()).categories.length, 4, 'a no-op migration does not duplicate the pvp attribute');
 t.eq(migrated.categories.some(function (x) { return x.id === 'mcpvp'; }), true, 'v5 adds the Minecraft PvP attribute');
 
 var v2 = { version: 2, player: {}, categories: [{ id: 'physical', level: 5, exp: 10, frozen: false }] };
 var v2m = Store.migrate(v2);
-t.eq(v2m.version, 7, 'v2 migrates forward');
+t.eq(v2m.version, 8, 'v2 migrates forward');
 t.eq(v2m.categories.filter(function (x) { return x.id === 'mcpvp'; })[0].scale, 'tier',
      'a save migrated from v2 still gets the tier ladder on Minecraft PvP');
 t.eq(v2m.categories[0].level, 5, 'v2 forward does not touch levels');
@@ -973,7 +1003,8 @@ var v6save = { version: 6, player: {}, log: [], lore: { read: [] }, categories: 
 ]};
 var v7 = Store.migrate(v6save);
 var conv = v7.categories[0].subs[0];
-t.eq(v7.version, 7, 'migrated to v7');
+t.eq(v7.version, 8, 'migrated forward');
+t.eq(conv.scale, 'tier', 'v8 stamps the section scale');
 t.eq(conv.tierId, 'ht4', '6800 exp reads as HT4');
 t.eq(conv.startTierId, 'ht4', 'where it stands becomes its starting tier, so there is no back-pay');
 t.eq(conv.peakTierId, 'ht4', 'peak matches');

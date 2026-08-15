@@ -75,8 +75,14 @@ var Screens = (function () {
       var subs = c.subs || [];
       var tiered = Tiers.isTierScaled(c);
       if (subs.length) {
-        // Tiered sections hold no EXP, so there is no split to draw.
-        var bal = tiered ? { total: 0, parts: [], other: { pct: 0 } } : Engine.balance(c);
+        // Tiered sections hold no EXP, so only level-tracked ones can be split.
+        var levelSubs = [];
+        for (var ls = 0; ls < subs.length; ls++) {
+          if (!Tiers.isTierSection(c, subs[ls])) levelSubs.push(subs[ls]);
+        }
+        var bal = levelSubs.length
+          ? Engine.balance({ level: c.level, exp: c.exp, subs: levelSubs })
+          : { total: 0, parts: [], other: { pct: 0 } };
         if (bal.total > 0) {
           var seg = '', key = '', k;
           for (k = 0; k < bal.parts.length; k++) {
@@ -94,8 +100,9 @@ var Screens = (function () {
         html += '<div class="subs">';
         for (var s = 0; s < subs.length; s++) {
           var sb = subs[s], sfroz = sb.frozen || c.frozen;
+          var isTier = Tiers.isTierSection(c, sb);
           var badge, meter, right, controls = '';
-          if (tiered) {
+          if (isTier) {
             var tier = Tiers.tierOf(sb);
             var peak = Tiers.peakOf(sb);
             badge = '<span class="tier-badge t' + Tiers.rankOf(tier) + '">' + tier.label + '</span>';
@@ -119,7 +126,15 @@ var Screens = (function () {
             meter = Engine.progressPct(sb);
             right = num(sb.exp) + ' / ' + num(Engine.expToNext(sb.level));
           }
-          html += '<div class="sub' + (sfroz ? ' frozen' : '') + (tiered ? ' tiered' : '') + '">' +
+          if (tiered) {
+            // Under a tiered attribute, let a section flip between the two
+            // tracks. Practice is training time, not a rank.
+            controls += '<button class="btn btn-sm btn-icon" data-action="sub-scale" data-cat="' + esc(c.id) +
+              '" data-id="' + esc(sb.id) + '" title="' +
+              (isTier ? 'Convert to a practice track with levels' : 'Convert to a kit with a tier') + '">' +
+              (isTier ? '&#8644;LV' : '&#8644;TR') + '</button>';
+          }
+          html += '<div class="sub' + (sfroz ? ' frozen' : '') + (isTier ? ' tiered' : '') + '">' +
             '<div class="sub-top"><span class="sub-name">' + esc(sb.name) + badge +
               (sb.frozen ? ' <span class="chip frost">Frozen</span>' : '') + '</span>' +
             '<span class="sub-exp">' + right + controls +
@@ -163,10 +178,13 @@ var Screens = (function () {
 
     var subParent = ctx.subCat || state.categories[0].id;
     var parentTiered = Tiers.isTierScaled(Quests.categoryById(state, subParent));
+    var subKind = ctx.subKind || 'tier';
+    var wantTier = parentTiered && subKind === 'tier';
     out += panel('Sections', 'break an attribute into the things you actually work on',
       (parentTiered
-        ? '<p class="hint">Sections of this attribute are kits, and they hold no EXP. Each is a tier you ' +
-          'declare and a TR from 1 to 100 that you set. Start at the tier you actually hold &mdash; that much is ' +
+        ? '<p class="hint">A <strong>kit</strong> holds no EXP: it is a tier you declare and a TR from 1 to 100 ' +
+          'that you set. A <strong>practice</strong> section is an ordinary level track, for training that is not ' +
+          'a rank. Start a kit at the tier you actually hold &mdash; that much is ' +
           'free &mdash; and every rung you climb <em>past</em> it pays EXP into the attribute itself. ' +
           'The climb ahead of you is worth ' + num(Tiers.PROMOTION_BUDGET) + ' EXP wherever you join it, split ' +
           'across the rungs you have left, so starting high does not hand you a fortune for one promotion.</p>'
@@ -176,8 +194,14 @@ var Screens = (function () {
         '<label class="field"><span>Parent attribute</span><select id="sb-cat" data-action="sb-cat">' +
           categoryOptions(state, subParent) + '</select></label>' +
         '<label class="field"><span>Section name</span><input id="sb-name" placeholder="' +
-          (parentTiered ? 'Crystal' : 'Math') + '"></label>' +
+          (wantTier ? 'Crystal' : parentTiered ? 'Practice' : 'Math') + '"></label>' +
         (parentTiered
+          ? '<label class="field narrow"><span>Type</span><select id="sb-kind" data-action="sb-kind">' +
+              '<option value="tier"' + (subKind === 'tier' ? ' selected' : '') + '>Kit &mdash; tier + TR</option>' +
+              '<option value="level"' + (subKind === 'level' ? ' selected' : '') + '>Practice &mdash; levels</option>' +
+            '</select></label>'
+          : '') +
+        (wantTier
           ? '<label class="field narrow"><span>Starting tier</span><select id="sb-tier">' + tierOptions('lt5') + '</select></label>' +
             '<label class="field narrow"><span>TR</span><input id="sb-tr" type="number" min="' +
               Tiers.TR_MIN + '" max="' + Tiers.TR_MAX + '" value="50"></label>'

@@ -3,7 +3,7 @@ var Store = (function () {
 
   var KEY = 'rl_lvl_save';
   var CORRUPT_KEY = 'rl_lvl_save_corrupt';
-  var VERSION = 7;
+  var VERSION = 8;
 
   var available = (function () {
     try {
@@ -191,6 +191,17 @@ var Store = (function () {
         }
       }
       obj.version = 7;
+    }
+    if (obj.version === 7) {
+      // Sections gain their own scale so one can opt out of its parent's.
+      for (var sc = 0; sc < (obj.categories || []).length; sc++) {
+        var scCat = obj.categories[sc];
+        for (var sd = 0; sd < (scCat.subs || []).length; sd++) {
+          var sdSub = scCat.subs[sd];
+          if (!sdSub.scale) sdSub.scale = scCat.scale === 'tier' ? 'tier' : 'level';
+        }
+      }
+      obj.version = 8;
     }
     return obj;
   }

@@ -62,12 +62,16 @@ var Tiers = (function () {
   function newSection(id, name, tierId, tr) {
     var tier = byId(tierId) || TIERS[0];
     return {
-      id: id, name: name, frozen: false,
+      id: id, name: name, frozen: false, scale: 'tier',
       tierId: tier.id, startTierId: tier.id, peakTierId: tier.id,
       tr: clampTr(tr === undefined ? 50 : tr),
-      // Kept so a section moved to a non-tiered attribute still has a track.
+      // Kept so a section converted to a level track has somewhere to start.
       level: 0, exp: 0
     };
+  }
+
+  function newLevelSection(id, name) {
+    return { id: id, name: name, frozen: false, scale: 'level', level: 0, exp: 0 };
   }
 
   // Rungs between a starting tier and the top of the ladder.
@@ -122,11 +126,38 @@ var Tiers = (function () {
 
   function isTierScaled(category) { return !!(category && category.scale === 'tier'); }
 
+  // A section can opt out of its parent's scale. Practice under Minecraft PvP
+  // is training time, not a rank, so it keeps a normal level track.
+  function isTierSection(category, section) {
+    if (section && section.scale) return section.scale === 'tier';
+    return isTierScaled(category);
+  }
+
+  // Switch a section between the two tracks. Each starts the new one fresh
+  // rather than inventing a conversion between EXP and rank.
+  function setScale(section, scale) {
+    if (scale === 'tier') {
+      var fresh = newSection(section.id, section.name, 'lt5', 50);
+      fresh.frozen = section.frozen;
+      for (var k in fresh) if (Object.prototype.hasOwnProperty.call(fresh, k)) section[k] = fresh[k];
+    } else {
+      section.scale = 'level';
+      section.level = 0;
+      section.exp = 0;
+      delete section.tierId;
+      delete section.startTierId;
+      delete section.peakTierId;
+      delete section.tr;
+    }
+    return section;
+  }
+
   return {
     TIERS: TIERS, TR_MIN: TR_MIN, TR_MAX: TR_MAX, PROMOTION_BUDGET: PROMOTION_BUDGET,
     byId: byId, rankOf: rankOf, rungsAhead: rungsAhead, ladderValue: ladderValue, perRung: perRung,
     tierOf: tierOf, peakOf: peakOf, startOf: startOf,
-    clampTr: clampTr, newSection: newSection, setTier: setTier, setTr: setTr,
-    isTierScaled: isTierScaled
+    clampTr: clampTr, newSection: newSection, newLevelSection: newLevelSection,
+    setTier: setTier, setTr: setTr, setScale: setScale,
+    isTierScaled: isTierScaled, isTierSection: isTierSection
   };
 })();
