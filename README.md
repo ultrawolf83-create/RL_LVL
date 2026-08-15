@@ -4,6 +4,55 @@ A Solo Leveling style progression tracker for real life. Four categories earn EX
 from what you actually do, daily quests are rolled for you and penalize failure,
 and long main quests end in boss fights.
 
+## Getting it on your phone
+
+The app installs to a phone home screen as a PWA — its own icon, opens
+fullscreen with no browser bars, and works offline once loaded.
+
+### Quick test, same Wi-Fi, no accounts
+
+On the laptop:
+
+```bash
+python devserver.py 8777 lan
+```
+
+It prints an address like `http://192.168.1.22:8777`. Type that into your
+phone's browser while both are on the same Wi-Fi. Good for trying it out;
+the laptop has to be awake and on the network.
+
+### Properly, from anywhere: GitHub Pages
+
+Free, permanent, HTTPS — which the offline support needs.
+
+1. Make a new repository at **github.com/new**. Public is fine; your progress
+   lives in the browser, not in the repo.
+2. Push this folder to it:
+
+```bash
+git remote add origin https://github.com/YOUR-USERNAME/RL_LVL.git
+git push -u origin main
+```
+
+3. In the repo, go to **Settings → Pages**, set Source to *Deploy from a
+   branch*, branch `main`, folder `/ (root)`, and Save.
+4. Wait about a minute, then open `https://YOUR-USERNAME.github.io/RL_LVL/`
+   on your phone.
+
+### Install it
+
+- **Android / Chrome** — menu (⋮) → *Add to Home screen* → *Install*.
+- **iPhone / Safari** — Share → *Add to Home Screen*. Safari only; Chrome on
+  iOS cannot install PWAs.
+
+### One thing to know first
+
+Progress is stored per-browser, so **your phone starts a separate save**. There
+is no server and no account, by design. To move a character across, use
+**Records → Export save** on one device and paste it into Import on the other.
+Pick one device as the real one and treat the other as a viewer, or export
+occasionally — running both as live saves will diverge.
+
 ## Opening it
 
 Double-click **`index.html`**. It opens in your browser. No install, no server,
@@ -289,6 +338,8 @@ Everything is plain files you can edit.
 | Tier names | `js/tiers.js` — `TIERS` |
 | What a full tier climb is worth | `js/tiers.js` — `PROMOTION_BUDGET` |
 | Colors and layout | `css/system.css` |
+| The home-screen icon | `tools/make_icons.py`, then re-run it |
+| Offline file list | `sw.js` — bump `CACHE` after any change |
 | Screen markup | `js/screens.js` |
 
 ## Tests

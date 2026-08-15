@@ -21,7 +21,32 @@ class NoCacheHandler(SimpleHTTPRequestHandler):
         pass
 
 
+def lan_address():
+    """Best guess at this machine's address on the local network."""
+    import socket
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.connect(("8.8.8.8", 80))       # no packets sent, just picks the route
+        return probe.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        probe.close()
+
+
 if __name__ == "__main__":
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8777
-    print("serving on http://localhost:%d (no-cache)" % port)
-    ThreadingHTTPServer(("127.0.0.1", port), NoCacheHandler).serve_forever()
+    args = sys.argv[1:]
+    lan = "lan" in args
+    ports = [a for a in args if a.isdigit()]
+    port = int(ports[0]) if ports else 8777
+
+    if lan:
+        # Bind every interface so a phone on the same Wi-Fi can reach it.
+        # Anyone on your network can too, so use this for testing, not always.
+        print("serving on http://%s:%d  (open this on your phone)" % (lan_address(), port))
+        print("also http://localhost:%d" % port)
+        ThreadingHTTPServer(("0.0.0.0", port), NoCacheHandler).serve_forever()
+    else:
+        print("serving on http://localhost:%d (no-cache)" % port)
+        print("add 'lan' to let a phone on the same Wi-Fi connect: python devserver.py %d lan" % port)
+        ThreadingHTTPServer(("127.0.0.1", port), NoCacheHandler).serve_forever()

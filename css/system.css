@@ -598,7 +598,12 @@ label.field > span {
 .row { display: flex; gap: 11px; flex-wrap: wrap; align-items: flex-end; }
 .row > * { flex: 1 1 130px; }
 .row > .narrow { flex: 0 1 104px; }
-.row > .actions { flex: none; }
+/* Holds a button group. Allowed to wrap so a row of three buttons does not
+   push the page sideways on a phone. */
+.row > .actions {
+  flex: 0 1 auto; min-width: 0;
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+}
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 11px; }
 
@@ -718,6 +723,33 @@ table.log td.num { text-align: right; white-space: nowrap; }
   .quest-actions { order: 4; margin-left: auto; }
   .cal-day { min-height: 38px; }
   .cal-day .e { display: none; }
+}
+
+/* Touch --------------------------------------------------------------------
+   A finger needs about 44px. On a mouse the compact sizes are fine, so this
+   only widens things where the pointer is actually coarse. */
+
+@media (pointer: coarse) {
+  .btn, .rail-item { min-height: 40px; padding-top: 8px; padding-bottom: 8px; }
+  .btn-sm { min-height: 36px; padding: 8px 12px; font-size: 11px; }
+  .btn-icon { min-width: 40px; }
+  input, select, textarea { min-height: 40px; font-size: 16px; }  /* 16px stops iOS zooming on focus */
+  input[type=checkbox] { min-height: 0; width: 22px; height: 22px; }
+  .quest-move .btn { min-height: 32px; padding: 4px 12px; }
+  .tier-pick, .tr-input, .amt-input { min-height: 34px; font-size: 14px; }
+  .tr-input, .amt-input { width: 72px; }
+  .cal-day { min-height: 44px; }
+  .quest-actions { gap: 8px; }
+  .qgroup-toggle { min-height: 40px; }
+  .rail-item { padding-left: 14px; padding-right: 14px; }
+  .rail-item:hover { padding-left: 14px; }
+}
+
+/* Standalone: pad past the notch and the home indicator when installed. */
+@media (display-mode: standalone) {
+  #topbar { padding-top: env(safe-area-inset-top); }
+  #app { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+  #toasts { bottom: calc(18px + env(safe-area-inset-bottom)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

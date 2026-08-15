@@ -1,0 +1,16 @@
+{
+  "name": "RL_LVL — Real Life Leveling",
+  "short_name": "RL_LVL",
+  "description": "A Solo Leveling style progression tracker for real life.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#03080f",
+  "theme_color": "#03080f",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
