@@ -279,6 +279,61 @@ var Store = (function () {
     catch (e) { return false; }
   }
 
+  // Rolling backups ---------------------------------------------------------
+  //
+  // Browser storage can be wiped by a reset or a privacy sweep, and manual
+  // export is the kind of thing you remember the day after you needed it. Once
+  // a day the current save is rotated into slot 1 and the older slots shuffle
+  // down, so there are always three days of ground to fall back to.
+
+  var BACKUP_KEYS = ['rl_lvl_backup_1', 'rl_lvl_backup_2', 'rl_lvl_backup_3'];
+
+  function readBackup(key) {
+    if (!available) return null;
+    var raw;
+    try { raw = localStorage.getItem(key); } catch (e) { return null; }
+    if (!raw) return null;
+    try {
+      var wrapped = JSON.parse(raw);
+      if (!wrapped || !wrapped.payload) return null;
+      return { key: key, savedAt: wrapped.savedAt || null, bytes: raw.length, payload: wrapped.payload };
+    } catch (e) { return null; }
+  }
+
+  function listBackups() {
+    var out = [];
+    for (var i = 0; i < BACKUP_KEYS.length; i++) {
+      var b = readBackup(BACKUP_KEYS[i]);
+      if (b) out.push({ key: b.key, savedAt: b.savedAt, bytes: b.bytes, slot: i + 1 });
+    }
+    return out;
+  }
+
+  // Returns true when a rotation happened. Refuses to back up a save that
+  // does not validate, so a corrupt state cannot displace a good backup.
+  function rotateBackups(state, todayKey) {
+    if (!available) return false;
+    if (!validate(state).ok) return false;
+    var newest = readBackup(BACKUP_KEYS[0]);
+    if (newest && newest.savedAt === todayKey) return false;
+    try {
+      for (var i = BACKUP_KEYS.length - 1; i > 0; i--) {
+        var older = localStorage.getItem(BACKUP_KEYS[i - 1]);
+        if (older) localStorage.setItem(BACKUP_KEYS[i], older);
+      }
+      localStorage.setItem(BACKUP_KEYS[0], JSON.stringify({
+        savedAt: todayKey, payload: JSON.stringify(state)
+      }));
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function restoreBackup(key) {
+    var b = readBackup(key);
+    if (!b) return { ok: false, error: 'That backup is missing or unreadable.' };
+    return importJSON(b.payload);
+  }
+
   function exportJSON(state) { return JSON.stringify(state, null, 2); }
 
   function importJSON(text) {
@@ -296,7 +351,8 @@ var Store = (function () {
   }
 
   return {
-    KEY: KEY, VERSION: VERSION, available: available,
+    KEY: KEY, VERSION: VERSION, available: available, BACKUP_KEYS: BACKUP_KEYS,
+    listBackups: listBackups, rotateBackups: rotateBackups, restoreBackup: restoreBackup,
     defaults: defaults, validate: validate, migrate: migrate, load: load, save: save, saveRaw: saveRaw,
     exportJSON: exportJSON, importJSON: importJSON, reset: reset
   };

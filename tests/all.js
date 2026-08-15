@@ -1016,6 +1016,104 @@ t.eq(Tiers.setTier(conv, 'ht4').ok, false, 'it is already where it was');
 t.eq(Tiers.setTier(conv, 'lt3').award, Tiers.perRung(Tiers.byId('ht4')),
      'and climbing from here pays a rung scaled to that start');
 
+t.group('engine: removing exp is the true inverse of awarding it');
+var rmv = { level: 0, exp: 0 };
+Engine.awardExp(rmv, 1000);
+t.eq(Engine.totalExp(rmv), 1000, 'awarded');
+t.eq(Engine.removeExp(rmv, 300), 300, 'reports what came off');
+t.eq(Engine.totalExp(rmv), 700, 'and lifetime drops by exactly that');
+
+// The distinction that matters: a correction de-levels, a penalty does not.
+var lv = { level: 0, exp: 0 };
+Engine.awardExp(lv, 1000);
+var levelBefore = lv.level;
+Engine.removeExp(lv, 900);
+t.eq(lv.level < levelBefore, true, 'removeExp de-levels, because that EXP was never earned');
+var pen = { level: 0, exp: 0 };
+Engine.awardExp(pen, 1000);
+Engine.deductExp(pen, 900);
+t.eq(pen.level, levelBefore, 'deductExp never de-levels, because a penalty must not cost a level');
+
+var floorRm = { level: 0, exp: 0 };
+Engine.awardExp(floorRm, 50);
+t.eq(Engine.removeExp(floorRm, 999), 50, 'removing more than exists takes only what is there');
+t.eq([floorRm.level, floorRm.exp], [0, 0], 'and floors at zero');
+
+var roundTrip = { level: 0, exp: 0 };
+Engine.awardExp(roundTrip, 4321);
+Engine.removeExp(roundTrip, 4321);
+t.eq([roundTrip.level, roundTrip.exp], [0, 0], 'award then remove the same amount is a clean round trip');
+
+t.group('history: undo by snapshot');
+History.clear();
+t.eq(History.canUndo(), false, 'nothing to undo on a fresh stack');
+t.eq(History.undo(), null, 'undoing an empty stack is null, not a crash');
+t.eq(History.peekLabel(), null, 'and has no label');
+
+var h1 = { n: 1, deep: { list: [1, 2] } };
+t.eq(History.push(h1, 'first'), true, 'a snapshot is taken');
+t.eq(History.canUndo(), true, 'and can be undone');
+t.eq(History.peekLabel(), 'first', 'the label is kept for the button');
+t.eq(History.push(h1, 'same'), false, 'an action that changed nothing takes no slot');
+t.eq(History.depth(), 1, 'so the depth holds');
+
+History.push({ n: 2 }, 'second');
+var back = History.undo();
+t.eq(back.state.n, 2, 'undo returns the state as it was before the action');
+t.eq(back.label, 'second', 'with the label of what is being undone');
+t.eq(History.depth(), 1, 'and pops the stack');
+
+// Snapshots must be deep copies, or undo hands back a live reference and
+// restores nothing.
+var live = { n: 3, deep: { list: [1, 2] } };
+History.push(live, 'deep');
+live.deep.list.push(3);
+live.n = 99;
+var restored = History.undo();
+t.eq(restored.state.deep.list, [1, 2], 'the snapshot is a deep copy, not a reference');
+t.eq(restored.state.n, 3, 'and holds the old scalar too');
+
+History.clear();
+for (var hp = 0; hp < History.LIMIT + 10; hp++) History.push({ n: hp }, 'step ' + hp);
+t.eq(History.depth(), History.LIMIT, 'the stack is bounded');
+t.eq(History.undo().state.n, History.LIMIT + 9, 'the newest snapshot survives');
+History.clear();
+t.eq(History.canUndo(), false, 'clear empties it');
+
+t.group('store: rolling backups');
+if (Store.available) {
+  for (var bw = 0; bw < Store.BACKUP_KEYS.length; bw++) localStorage.removeItem(Store.BACKUP_KEYS[bw]);
+  var bState = Store.defaults();
+  bState.player.name = 'Backup probe';
+  t.eq(Store.listBackups().length, 0, 'no backups to begin with');
+  t.eq(Store.rotateBackups(bState, '2026-08-14'), true, 'the first rotation takes');
+  t.eq(Store.listBackups().length, 1, 'one slot filled');
+  t.eq(Store.rotateBackups(bState, '2026-08-14'), false, 'a second rotation the same day does nothing');
+  t.eq(Store.listBackups().length, 1, 'so the slot count holds');
+
+  Store.rotateBackups(bState, '2026-08-15');
+  Store.rotateBackups(bState, '2026-08-16');
+  Store.rotateBackups(bState, '2026-08-17');
+  var slots = Store.listBackups();
+  t.eq(slots.length, 3, 'the ring is capped at three slots');
+  t.eq(slots.map(function (x) { return x.savedAt; }), ['2026-08-17', '2026-08-16', '2026-08-15'],
+       'newest first, oldest pushed out');
+
+  t.eq(Store.rotateBackups({ nope: 1 }, '2026-08-18'), false, 'a save that does not validate is refused');
+  t.eq(Store.listBackups()[0].savedAt, '2026-08-17', 'so it cannot displace a good backup');
+
+  var restored = Store.restoreBackup(Store.BACKUP_KEYS[0]);
+  t.eq(restored.ok, true, 'a backup restores');
+  t.eq(restored.state.player.name, 'Backup probe', 'with its contents intact');
+  t.eq(restored.state.version, Store.VERSION, 'and migrated forward if it was older');
+  t.eq(Store.restoreBackup('rl_lvl_backup_nope').ok, false, 'a missing slot is refused');
+
+  for (var bc = 0; bc < Store.BACKUP_KEYS.length; bc++) localStorage.removeItem(Store.BACKUP_KEYS[bc]);
+} else {
+  t.eq(Store.listBackups(), [], 'no storage means no backups, and no crash');
+  t.eq(Store.rotateBackups(Store.defaults(), '2026-08-14'), false, 'rotation is a no-op without storage');
+}
+
 t.group('store: retiring Mind');
 var untouched = { version: 3, player: {}, log: [], categories: [
   { id: 'physical', level: 3, exp: 0, frozen: false, subs: [] },

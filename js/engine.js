@@ -80,6 +80,22 @@ var Engine = (function () {
     return sum + entity.exp;
   }
 
+  // The true inverse of awardExp: take EXP back out, de-levelling as needed by
+  // rebuilding the level and remainder from the reduced lifetime total.
+  //
+  // Distinct from deductExp on purpose. A penalty must never cost you a level
+  // you reached, so it stops at the floor of your current one. Correcting a
+  // mistyped entry is different: that EXP was never earned, so it comes off in
+  // full, levels included.
+  function removeExp(entity, amount) {
+    var lifetime = totalExp(entity);
+    var target = Math.max(0, lifetime - Math.max(0, Math.round(amount)));
+    entity.level = 0;
+    entity.exp = 0;
+    awardExp(entity, target);
+    return lifetime - target;
+  }
+
   // How a category's lifetime EXP splits across its sections. The remainder is
   // work logged straight to the category with no section attached.
   function balance(category) {
@@ -123,6 +139,7 @@ var Engine = (function () {
     rankFor: rankFor,
     rankIndex: rankIndex,
     totalExp: totalExp,
+    removeExp: removeExp,
     balance: balance,
     progressPct: progressPct
   };

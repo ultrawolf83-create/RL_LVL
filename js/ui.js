@@ -42,8 +42,12 @@ var UI = (function () {
     var rank = Engine.rankFor(Engine.totalLevels(state));
     var el = document.getElementById('topbar');
     if (!el) return;
+    var canUndo = History.canUndo();
     el.innerHTML = '<div class="topbar-in">' +
       '<div class="brand">RL_LVL<small>real life leveling</small></div>' +
+      '<button class="btn btn-sm undo-btn" data-action="undo"' + (canUndo ? '' : ' disabled') +
+        ' title="' + (canUndo ? 'Undo ' + escape(History.peekLabel()) + '  (Ctrl+Z)' : 'Nothing to undo') + '">' +
+        '&#8630; Undo' + (canUndo ? ' <span class="undo-n">' + History.depth() + '</span>' : '') + '</button>' +
       '<div class="topstats">' +
         '<div class="topstat"><div class="k">Rank</div><div class="v">' + rank + '</div></div>' +
         '<div class="topstat"><div class="k">Total lv</div><div class="v">' + Engine.totalLevels(state) + '</div></div>' +

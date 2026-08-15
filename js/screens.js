@@ -619,15 +619,25 @@ var Screens = (function () {
     var rows = '', shown = 0;
     for (var i = state.log.length - 1; i >= 0 && shown < 40; i--, shown++) {
       var e = state.log[i];
-      rows += '<tr><td class="muted">' + esc(e.forDate) + (e.backdated ? ' &#8617;' : '') + '</td>' +
+      rows += '<tr><td class="muted">' + esc(e.forDate) + (e.backdated ? ' &#8617;' : '') +
+        (e.edited ? ' <span class="muted" title="edited">&#9998;</span>' : '') + '</td>' +
         '<td><span class="quest-cat">' + esc(catName(state, e.categoryId)) + '</span>' +
         (e.subId ? ' <span class="quest-sub">/ ' + esc(subName(state, e.categoryId, e.subId)) + '</span>' : '') +
         ' ' + esc(e.activityName) + '</td>' +
-        '<td class="muted">' + num(e.amount) + ' ' + esc(e.unit) + '</td>' +
+        '<td class="num"><input class="amt-input" type="number" min="1" value="' + num(e.amount) + '" ' +
+          'data-action="log-amount" data-id="' + esc(e.id) + '" title="Correct this amount"> ' +
+          '<span class="muted">' + esc(e.unit) + '</span></td>' +
         '<td class="num good">+' + num(e.exp) + '</td>' +
-        '<td class="num gold">' + (e.gold ? '+' + num(e.gold) : '&mdash;') + '</td></tr>';
+        '<td class="num gold">' + (e.gold ? '+' + num(e.gold) : '&mdash;') + '</td>' +
+        '<td class="num"><button class="btn btn-sm btn-icon btn-danger" data-action="log-delete" ' +
+          'data-id="' + esc(e.id) + '" title="Delete this entry">&times;</button></td></tr>';
     }
-    out += panel('History', state.log.length + ' entries', rows ? '<table class="log">' + rows + '</table>' : '<div class="empty">Nothing logged yet.</div>');
+    out += panel('History', state.log.length + ' entries',
+      (rows
+        ? '<p class="hint">Correct an amount in place, or strike an entry out. EXP and Gold move with it, in ' +
+          'full &mdash; a correction can take a level back, because that level was never earned. Every change ' +
+          'here is undoable.</p><table class="log">' + rows + '</table>'
+        : '<div class="empty">Nothing logged yet.</div>'));
     return out;
   }
 
@@ -773,6 +783,20 @@ var Screens = (function () {
       '<label><input type="checkbox" data-action="toggle-sound"' + (state.settings.sound ? ' checked' : '') + '> Sound</label> &nbsp; ' +
       '<label><input type="checkbox" data-action="toggle-voice"' + (state.settings.systemVoice ? ' checked' : '') + '> System voice</label>' +
       '</div></label>');
+
+    var backups = Store.listBackups(), bHtml = '';
+    for (i = 0; i < backups.length; i++) {
+      var bk = backups[i];
+      bHtml += '<div class="rec-sealed-row"><span class="rec-no">SLOT ' + bk.slot + '</span>' +
+        '<span class="rec-redact" style="color:var(--text-2);letter-spacing:1px">' +
+        esc(bk.savedAt || 'unknown date') + ' &middot; ' + Math.round(bk.bytes / 1024) + ' KB</span>' +
+        '<button class="btn btn-sm" data-action="restore-backup" data-key="' + esc(bk.key) + '">Restore</button></div>';
+    }
+    out += panel('Backups', backups.length + ' of 3 slots filled',
+      '<p class="hint">The save is rotated into a slot once a day, before the daily rollover runs, so a bad ' +
+      'day of penalties is always one restore away. Restoring replaces everything since &mdash; and is itself ' +
+      'undoable.</p>' +
+      (bHtml || '<div class="empty">No backups yet. The first is taken on your next new day.</div>'));
 
     out += panel('Save data', Store.available ? 'autosaving every second' : 'in memory only',
       '<div class="row"><div class="actions">' +

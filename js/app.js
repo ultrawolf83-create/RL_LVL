@@ -382,7 +382,81 @@ var App = (function () {
     if (Quests.moveCategory(state, categoryId, delta)) { save(); flush(); paint(); }
   }
 
+  function findLogEntry(id) {
+    for (var i = 0; i < state.log.length; i++) if (state.log[i].id === id) return state.log[i];
+    return null;
+  }
+
+  // Move EXP and gold by a signed amount. Corrections use removeExp, not
+  // deductExp: EXP from an entry that never happened comes off in full, levels
+  // included. Penalties are the ones that stop at the floor of your level.
+  function applyDelta(categoryId, subId, expDelta, goldDelta) {
+    var cat = categoryById(categoryId);
+    if (expDelta > 0) {
+      grantExp(categoryId, expDelta, subId);
+    } else if (expDelta < 0 && cat) {
+      Engine.removeExp(cat, -expDelta);
+      var sub = Quests.subById(state, categoryId, subId);
+      if (sub && !Tiers.isTierSection(cat, sub)) Engine.removeExp(sub, -expDelta);
+      state.stats.totalExp = Math.max(0, state.stats.totalExp + expDelta);
+    }
+    state.player.gold = Math.max(0, state.player.gold + goldDelta);
+  }
+
   var ACTIONS = {
+    'undo': function () {
+      var res = History.undo();
+      if (!res) { UI.toast('Nothing left to undo.', ''); return; }
+      state = res.state;
+      levelQueue = [];
+      flush();
+      paint();
+      UI.toast('Undid ' + res.label + '.', '');
+    },
+
+    'log-amount': function (el) {
+      var entry = findLogEntry(el.getAttribute('data-id'));
+      if (!entry) return;
+      var next = Number(el.value);
+      if (!(next > 0) || !(entry.amount > 0) || next === entry.amount) { paint(); return; }
+      // Scale by the ratio so whatever multipliers applied on the day survive.
+      var exp = Math.round(entry.exp * next / entry.amount);
+      var gold = Math.round(entry.gold * next / entry.amount);
+      applyDelta(entry.categoryId, entry.subId, exp - entry.exp, gold - entry.gold);
+      entry.amount = next;
+      entry.exp = exp;
+      entry.gold = gold;
+      entry.edited = true;
+      say('Entry corrected to ' + next + ' ' + entry.unit + '.', 'Entry updated.', '');
+      afterChange();
+      save(); flush();
+    },
+
+    'log-delete': function (el) {
+      var entry = findLogEntry(el.getAttribute('data-id'));
+      if (!entry) return;
+      if (!window.confirm('Delete this entry? ' + entry.exp + ' EXP and ' + entry.gold +
+                          ' Gold come back off, floored at your current level.')) return;
+      applyDelta(entry.categoryId, entry.subId, -entry.exp, -entry.gold);
+      state.log = state.log.filter(function (x) { return x.id !== entry.id; });
+      state.stats.sessionsLogged = Math.max(0, state.stats.sessionsLogged - 1);
+      say('Entry struck from the record.', 'Entry deleted.', '');
+      save(); flush(); paint();
+    },
+
+    'restore-backup': function (el) {
+      var key = el.getAttribute('data-key');
+      var res = Store.restoreBackup(key);
+      if (!res.ok) { UI.toast(res.error, 'bad'); return; }
+      if (!window.confirm('Restore this backup? Everything since it was taken is replaced. ' +
+                          'You can undo this immediately afterwards.')) return;
+      state = res.state;
+      levelQueue = [];
+      flush();
+      boot(true);
+      UI.toast('Backup restored.', 'good');
+    },
+
     'daily-inc':   function (el) { questProgress('daily', el.getAttribute('data-id'), 1); },
     'daily-done':  function (el) { questProgress('daily', el.getAttribute('data-id'), 'all'); },
     'weekly-inc':  function (el) { questProgress('weekly', el.getAttribute('data-id'), 1); },
@@ -921,9 +995,48 @@ var App = (function () {
 
   // Boot ---------------------------------------------------------------------
 
+  // Actions that only move the view around. Everything else is snapshotted so
+  // it can be undone; missing one here costs a redundant snapshot, missing one
+  // the other way costs an action you cannot take back.
+  var VIEW_ONLY = {
+    'lg-cat': 1, 'tm-cat': 1, 'sb-cat': 1, 'sb-kind': 1, 'tp-cat': 1,
+    'group-toggle': 1, 'groups-expand': 1, 'groups-collapse': 1, 'quest-sort': 1,
+    'cal-prev': 1, 'cal-next': 1, 'cal-today': 1, 'cal-pick': 1,
+    'export': 1, 'lore-read-all': 1, 'undo': 1
+  };
+
+  var LABELS = {
+    'log-add': 'logging that activity', 'timer-stop': 'that focus session',
+    'daily-done': 'clearing that quest', 'daily-inc': 'that quest tick',
+    'weekly-done': 'clearing that quest', 'weekly-inc': 'that quest tick',
+    'penalty-done': 'clearing the penalty', 'penalty-inc': 'that penalty tick',
+    'reroll': 'that re-roll', 'gate-task': 'that gate task',
+    'ms-toggle': 'that milestone', 'boss-win': 'that boss victory',
+    'boss-lose': 'that boss defeat', 'mq-create': 'creating that quest',
+    'mq-abandon': 'abandoning that quest', 'buy': 'that purchase',
+    'sub-add': 'adding that section', 'sub-remove': 'deleting that section',
+    'sub-tier': 'that tier change', 'sub-tr': 'that TR change',
+    'sub-scale': 'that conversion', 'cat-add': 'adding that attribute',
+    'cat-remove': 'removing that attribute', 'log-amount': 'that edit',
+    'log-delete': 'deleting that entry', 'rest-on': 'that rest day',
+    'rest-today': 'that rest day', 'rest-yesterday': 'that rest day',
+    'unable-on': 'that unable day', 'unable-off': 'that change',
+    'wipe': 'the wipe', 'import': 'that import', 'restore-backup': 'that restore',
+    'toggle-pause': 'that pause', 'unpause': 'that resume'
+  };
+
   function isFormControl(el) {
     var tag = el.tagName;
     return tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA';
+  }
+
+  function dispatch(el) {
+    var name = el.getAttribute('data-action');
+    var fn = ACTIONS[name];
+    if (!fn) return false;
+    if (!VIEW_ONLY[name]) History.push(state, LABELS[name] || 'that');
+    fn(el);
+    return true;
   }
 
   function wire() {
@@ -942,14 +1055,19 @@ var App = (function () {
       // tag rather than on type means a new input kind cannot fall between the
       // two handlers and silently do nothing.
       if (!el || isFormControl(el)) return;
-      var fn = ACTIONS[el.getAttribute('data-action')];
-      if (fn) { e.preventDefault(); fn(el); }
+      if (dispatch(el)) e.preventDefault();
     });
     document.addEventListener('change', function (e) {
       var el = e.target.closest ? e.target.closest('[data-action]') : null;
       if (!el || !isFormControl(el)) return;
-      var fn = ACTIONS[el.getAttribute('data-action')];
-      if (fn) fn(el);
+      dispatch(el);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (!(e.ctrlKey || e.metaKey) || e.key !== 'z' || e.shiftKey) return;
+      var tag = e.target && e.target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      e.preventDefault();
+      ACTIONS.undo();
     });
   }
 
@@ -960,6 +1078,9 @@ var App = (function () {
       ctx.warning = loaded.warning;
     }
     var today = Cal.todayKey();
+    // Snapshot yesterday's save before the rollover touches it, so a bad day
+    // of penalties is always one restore away.
+    Store.rotateBackups(state, today);
     Cal.ensureReserves(state, today);
     rollover(today);
     Awards.evaluate(state);

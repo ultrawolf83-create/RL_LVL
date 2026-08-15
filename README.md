@@ -212,6 +212,40 @@ a large payout. Ignoring one costs nothing.
 **Perks** unlock automatically at Lv10/20/30 in each category and at Ranks C and
 A. They are derived from your levels, so they can never fall out of sync.
 
+## Undo
+
+There is an **Undo** button in the header, and **Ctrl+Z**. It reverses the last
+thing you did — a misclicked quest clear, a tier change, a purchase, a wipe —
+and it goes back up to 25 steps.
+
+It works by snapshotting the whole save before each action rather than by
+reversing each one by hand. Logging a single activity can award attribute EXP,
+section EXP and Gold, auto-advance two quests, pay their rewards, unseal a
+record and unlock a title; an inverse that got one of those subtly wrong would
+corrupt your save quietly. The stack lives in memory, so undo covers the session
+you are in and does not survive a reload.
+
+## Fixing the log
+
+Every entry in your history has an editable amount and a delete button.
+Correcting an amount scales its EXP and Gold by the same ratio, so whatever
+multipliers applied on the day survive.
+
+Corrections come off **in full, levels included** — that EXP was never earned, so
+it can take a level back. This is deliberately different from a penalty, which
+stops at the floor of your current level and never de-levels you.
+
+## Backups
+
+The save is rotated into one of three slots once a day, taken **before** the
+daily rollover runs, so a bad day of penalties is always one restore away.
+Restore them from Records; restoring is itself undoable. A save that fails
+validation is refused, so a corrupt state cannot displace a good backup.
+
+Backups live in the same browser storage as the save, so they protect you from
+bad days and misclicks, not from clearing your browser data. Export still does
+that job.
+
 ## Saving
 
 The app writes to storage **every second**, plus immediately when you close or
@@ -243,7 +277,7 @@ Everything is plain files you can edit.
 
 ## Tests
 
-Open **`tests.html`** in the same browser. It runs 501 assertions against the
+Open **`tests.html`** in the same browser. It runs 538 assertions against the
 logic modules and prints `PASS n / FAIL n`. Run it after any edit to the files
 above — it will catch a mistuned curve or a broken penalty rule immediately.
 
