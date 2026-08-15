@@ -426,23 +426,48 @@ var Quests = (function () {
              streakBroken: !saved, streakSaved: saved, perfect: false };
   }
 
-  function revertPenalty(state, dateKey) {
+  // Hand back whatever the last penalty took. Awarded rather than added to the
+  // exp field directly: by the time this runs you may have earned more since,
+  // and a raw addition would push the bar past its threshold without levelling.
+  function undoLastPenalty(state) {
     var lp = state.lastPenalty;
-    if (!lp || lp.date !== dateKey) return { ok: false, refunded: 0 };
+    if (!lp) return { refunded: 0, streakRestored: false };
     var refunded = 0;
     for (var i = 0; i < lp.losses.length; i++) {
       var target = lp.losses[i].subId
         ? subById(state, lp.losses[i].categoryId, lp.losses[i].subId)
         : categoryById(state, lp.losses[i].categoryId);
       if (!target) continue;
-      target.exp += lp.losses[i].amount;
+      Engine.awardExp(target, lp.losses[i].amount);
       refunded += lp.losses[i].amount;
     }
     state.player.streak = lp.streakBefore;
     if (lp.streakSaved && state.player.streakSaves) state.player.streakSaves.remaining += 1;
-    state.daily.penaltyQuest = null;
     state.lastPenalty = null;
-    return { ok: true, refunded: refunded };
+    return { refunded: refunded, streakRestored: true };
+  }
+
+  function revertPenalty(state, dateKey) {
+    var lp = state.lastPenalty;
+    if (!lp || lp.date !== dateKey) return { ok: false, refunded: 0 };
+    var res = undoLastPenalty(state);
+    state.daily.penaltyQuest = null;
+    return { ok: true, refunded: res.refunded };
+  }
+
+  // The dev switch: wipe the punishment whatever day it came from. Clears the
+  // penalty quest even when there is no recorded penalty to reverse, so a
+  // stranded quest from an older save can always be cleared.
+  function clearPunishment(state) {
+    var had = !!(state.daily && state.daily.penaltyQuest);
+    var res = undoLastPenalty(state);
+    if (state.daily) state.daily.penaltyQuest = null;
+    return {
+      hadPenaltyQuest: had,
+      refunded: res.refunded,
+      streakRestored: res.streakRestored,
+      changed: had || res.refunded > 0 || res.streakRestored
+    };
   }
 
   function resolveWeek(state, quests) {
@@ -580,6 +605,7 @@ var Quests = (function () {
     rollDaily: rollDaily, rollWeekly: rollWeekly, addProgress: addProgress,
     autoAdvance: autoAdvance, rerollQuest: rerollQuest,
     resolveDay: resolveDay, resolveWeek: resolveWeek, revertPenalty: revertPenalty,
+    clearPunishment: clearPunishment,
     maybeOpenGate: maybeOpenGate, gateExpired: gateExpired,
     newMainQuest: newMainQuest, completeMilestone: completeMilestone, resolveBoss: resolveBoss,
     findMain: findMain, categoryById: categoryById

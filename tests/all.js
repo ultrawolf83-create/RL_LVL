@@ -32,9 +32,16 @@ function availState() {
   return s;
 }
 
+// Level 7 by default, because the bar has to hold the 200 EXP these tests use.
+// A category at level 5 only needs 176 to level, so level 5 with 200 banked is
+// a state the engine can never produce and must not be handed to it.
 function penaltyState(level) {
   var s = availState();
-  for (var i = 0; i < s.categories.length; i++) { s.categories[i].level = level || 5; s.categories[i].exp = 200; }
+  var lv = level || 7;
+  for (var i = 0; i < s.categories.length; i++) {
+    s.categories[i].level = lv;
+    s.categories[i].exp = Math.min(200, Engine.expToNext(lv) - 1);
+  }
   s.player.streak = 6;
   s.daily = { date: '2026-08-13', quests: [], penaltyQuest: null };
   return s;
@@ -581,9 +588,10 @@ t.eq(Quests.resolveDay(iw, '2026-08-13').losses[0].amount, 19, 'iron will reduce
 
 var floorS = penaltyState();
 floorS.categories[0].exp = 5;
+var floorLevel = floorS.categories[0].level;
 floorS.daily.quests = [q('physical', 1000, false)];
 Quests.resolveDay(floorS, '2026-08-13');
-t.eq([floorS.categories[0].level, floorS.categories[0].exp], [5, 0], 'penalty never de-levels');
+t.eq([floorS.categories[0].level, floorS.categories[0].exp], [floorLevel, 0], 'penalty never de-levels');
 
 var save = penaltyState(1);
 save.categories[2].level = 30;
@@ -630,6 +638,50 @@ revWrong.daily.quests = [q('physical', 100, false)];
 Quests.resolveDay(revWrong, '2026-08-13');
 t.eq(Quests.revertPenalty(revWrong, '2026-08-11').ok, false, 'only the recorded date can be reverted');
 t.eq(revWrong.categories[0].exp, 175, 'wrong-date revert changes nothing');
+
+t.group('quests: the dev clear-punishment switch');
+var cp = penaltyState();
+cp.daily.quests = [q('physical', 100, false), q('academic', 60, false)];
+Quests.resolveDay(cp, '2026-08-13');
+t.eq(cp.player.streak, 0, 'streak broken by the penalty');
+t.eq(cp.categories[0].exp, 175, 'and exp taken');
+t.eq(cp.daily.penaltyQuest !== null, true, 'penalty quest issued');
+
+var cleared = Quests.clearPunishment(cp);
+t.eq(cleared.changed, true, 'clearing reports it did something');
+t.eq(cleared.hadPenaltyQuest, true, 'it dropped the penalty quest');
+t.eq(cleared.refunded, 40, 'it handed back every EXP the penalty took');
+t.eq(cleared.streakRestored, true, 'and restored the streak');
+t.eq(cp.daily.penaltyQuest, null, 'no penalty quest left');
+t.eq(cp.categories[0].exp, 200, 'physical made whole');
+t.eq(cp.categories[1].exp, 200, 'academic made whole');
+t.eq(cp.player.streak, 6, 'streak back where it was');
+t.eq(cp.lastPenalty, null, 'and the record is consumed');
+
+t.eq(Quests.clearPunishment(cp).changed, false, 'clearing twice does nothing the second time');
+
+// A refund must level you up rather than overfill the bar, since you may have
+// earned more in the meantime.
+var over = penaltyState();
+over.daily.quests = [q('physical', 400, false)];
+Quests.resolveDay(over, '2026-08-13');
+t.eq(over.categories[0].exp, 100, 'penalty took 100');
+Engine.awardExp(over.categories[0], Engine.expToNext(over.categories[0].level) - over.categories[0].exp - 10);
+var nearTop = Engine.expToNext(over.categories[0].level);
+t.eq(over.categories[0].exp, nearTop - 10, 'now sitting 10 short of the next level');
+var lvlBefore = over.categories[0].level;
+Quests.clearPunishment(over);
+t.eq(over.categories[0].level, lvlBefore + 1, 'the refund levels you up');
+t.eq(over.categories[0].exp < Engine.expToNext(over.categories[0].level), true, 'and leaves a valid bar, not an overfilled one');
+
+// A stranded penalty quest with no recorded penalty must still be clearable.
+var stranded = penaltyState();
+stranded.daily.penaltyQuest = q('physical', 80, false);
+stranded.lastPenalty = null;
+var sres = Quests.clearPunishment(stranded);
+t.eq(sres.changed, true, 'a stranded penalty quest still clears');
+t.eq(sres.refunded, 0, 'with nothing to refund');
+t.eq(stranded.daily.penaltyQuest, null, 'and it is gone');
 
 t.group('quests: weekly resolution');
 var wk = penaltyState();
@@ -881,17 +933,17 @@ sc.categories[1].subs = [sc.categories[1].subs[1]];
 t.eq(Quests.allTemplates(sc, 'daily').some(function (x) { return x.id === 'ct_calc'; }), false, 'deleted section drops its templates');
 
 var sq = withSubs(penaltyState());
-sq.categories[1].subs[0].level = 4; sq.categories[1].subs[0].exp = 300;
+sq.categories[1].subs[0].level = 4; sq.categories[1].subs[0].exp = 100;
 sq.daily.quests = [{ id: 'sq1', categoryId: 'academic', subId: 'sb_math', text: 'Solve 10 problems',
   target: 10, progress: 0, mode: 'count', unit: 'problems', exp: 80, done: false, templateId: 'ct_calc' }];
 var sqRes = Quests.resolveDay(sq, '2026-08-13');
 t.eq(sqRes.losses.length, 2, 'a missed section quest costs both tracks');
 t.eq(sq.categories[1].exp, 180, 'parent lost 20');
-t.eq(sq.categories[1].subs[0].exp, 280, 'section lost 20 as well');
+t.eq(sq.categories[1].subs[0].exp, 80, 'section lost 20 as well');
 var sqUndo = Quests.revertPenalty(sq, '2026-08-13');
 t.eq(sqUndo.refunded, 40, 'both losses refunded');
 t.eq(sq.categories[1].exp, 200, 'parent restored');
-t.eq(sq.categories[1].subs[0].exp, 300, 'section restored');
+t.eq(sq.categories[1].subs[0].exp, 100, 'section restored');
 
 t.group('calendar: month grid');
 var grid = Cal.monthGrid(2026, 7);

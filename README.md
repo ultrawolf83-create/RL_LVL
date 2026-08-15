@@ -75,6 +75,12 @@ no penalties, no streak breaks, no gates. Quests still roll and still pay out.
 A gold banner sits on every screen so you never forget it is on. Resume when the
 numbers feel right.
 
+**Records → Developer → Clear punishment.** Undoes a penalty that already
+landed: drops the penalty quest, hands back the EXP it took, and puts your
+streak back where it was. The panel shows exactly what is owed before you press
+it, and it is undoable like anything else. For when a penalty landed because the
+app was wrong, not because you were.
+
 ## Categories
 
 Four ship by default: **Physical, Academic, Personal, Minecraft PvP**.
@@ -344,7 +350,7 @@ Everything is plain files you can edit.
 
 ## Tests
 
-Open **`tests.html`** in the same browser. It runs 538 assertions against the
+Open **`tests.html`** in the same browser. It runs 558 assertions against the
 logic modules and prints `PASS n / FAIL n`. Run it after any edit to the files
 above — it will catch a mistuned curve or a broken penalty rule immediately.
 

@@ -793,11 +793,32 @@ var Screens = (function () {
       '</div>' + cats);
 
     var paused = state.dev && state.dev.paused;
+    var pq = state.daily && state.daily.penaltyQuest;
+    var lp = state.lastPenalty;
+    var owed = 0;
+    if (lp) for (i = 0; i < lp.losses.length; i++) owed += lp.losses[i].amount;
+    var punished = !!pq || !!lp;
+
+    var punishState = punished
+      ? '<div class="small" style="margin-bottom:10px">' +
+          (pq ? '<span class="danger">Penalty quest active</span> &mdash; ' + esc(pq.text) + '. Gold income is stopped.<br>' : '') +
+          (lp ? '<span class="muted">From ' + esc(lp.date) + ': ' + num(owed) + ' EXP taken, streak was ' +
+                lp.streakBefore + '.</span>' : '') +
+        '</div>'
+      : '<div class="small muted" style="margin-bottom:10px">Nothing owed. No penalty quest, no EXP to hand back.</div>';
+
     out += panel('Developer', paused ? 'paused' : 'running',
       '<p class="hint">Pausing suspends penalties, streak changes, and gates entirely. Quests still roll and still ' +
       'pay out &mdash; you simply cannot lose anything. Use it while the app is being tuned.</p>' +
       '<button class="btn ' + (paused ? 'btn-primary' : 'btn-danger') + '" data-action="toggle-pause">' +
-      (paused ? 'Resume the System' : 'Pause the System') + '</button>');
+      (paused ? 'Resume the System' : 'Pause the System') + '</button>' +
+      '<div style="margin-top:18px;border-top:1px solid var(--line-soft);padding-top:14px">' +
+      '<p class="hint">Clearing the punishment drops the penalty quest, hands back the EXP the last one took, ' +
+      'and puts your streak back where it was. For when a penalty landed because the app was wrong, not because ' +
+      'you were. It is undoable like anything else.</p>' +
+      punishState +
+      '<button class="btn' + (punished ? ' btn-primary' : '') + '" data-action="clear-punishment"' +
+      (punished ? '' : ' disabled') + '>Clear punishment</button></div>');
 
     return out + recordsTail(state);
   }

@@ -922,6 +922,19 @@ var App = (function () {
 
     'unpause': function () { ACTIONS['toggle-pause'](); },
 
+    'clear-punishment': function () {
+      var res = Quests.clearPunishment(state);
+      if (!res.changed) { UI.toast('There is nothing to clear.', ''); return; }
+      var bits = [];
+      if (res.hadPenaltyQuest) bits.push('penalty quest dropped');
+      if (res.refunded > 0) bits.push(res.refunded + ' EXP returned');
+      if (res.streakRestored) bits.push('streak back to ' + state.player.streak);
+      say('Punishment struck from the record: ' + bits.join(', ') + '.',
+          'Punishment cleared: ' + bits.join(', ') + '.', 'good');
+      afterChange();
+      save(); flush();
+    },
+
     'tpl-toggle': function (el) {
       var id = el.getAttribute('data-id');
       state.disabledTemplates = state.disabledTemplates || [];
@@ -1031,7 +1044,8 @@ var App = (function () {
     'rest-today': 'that rest day', 'rest-yesterday': 'that rest day',
     'unable-on': 'that unable day', 'unable-off': 'that change',
     'wipe': 'the wipe', 'import': 'that import', 'restore-backup': 'that restore',
-    'toggle-pause': 'that pause', 'unpause': 'that resume'
+    'toggle-pause': 'that pause', 'unpause': 'that resume',
+    'clear-punishment': 'clearing the punishment'
   };
 
   function isFormControl(el) {
