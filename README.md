@@ -373,3 +373,20 @@ cached copy of a file you just changed. `devserver.py` exists for that reason �
 it is `python -m http.server` with caching switched off. Run it with
 `python devserver.py 8777` and open `http://localhost:8777/tests.html`. You do
 not need it to use the app.
+
+## The app looks out of date
+
+If a screen you expect is missing after an update, you are being served a
+cached copy. The **Dev** tab shows a **Build** stamp — if it is not the current
+one, that is what happened.
+
+Two fixes, either works:
+
+- **Records → Save data → Force refresh.** Throws away the offline copy and
+  reloads from source. Your save is not touched.
+- **Ctrl+Shift+R** (Cmd+Shift+R on a Mac).
+
+The service worker is network-first, so this should not happen while you are
+online — it fetches the current files and only falls back to the cache when the
+network fails. It was cache-first once, which trapped an installed device on old
+code until the cache version was bumped by hand. That was a mistake.

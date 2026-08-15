@@ -1,6 +1,11 @@
 var App = (function () {
   'use strict';
 
+  // Bumped when the app changes. Shown on the Dev tab so "am I running the
+  // current code, or is something serving me a stale copy" is a question you
+  // can answer by looking, rather than by guessing.
+  var BUILD = '2026-08-15c';
+
   var state = null;
   var screen = 'status';
   var now = new Date();
@@ -1031,6 +1036,27 @@ var App = (function () {
     'toggle-sound': function (el) { state.settings.sound = el.checked; save(); },
     'toggle-voice': function (el) { state.settings.systemVoice = el.checked; save(); paint(); },
 
+    // Drops the offline copy and every service worker, then reloads from
+    // source. Touches no save data.
+    'force-refresh': function () {
+      flush();
+      var jobs = [];
+      if (window.caches && caches.keys) {
+        jobs.push(caches.keys().then(function (ks) {
+          return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+        }));
+      }
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+          return Promise.all(rs.map(function (r) { return r.unregister(); }));
+        }));
+      }
+      UI.toast('Clearing the offline copy and reloading…', '');
+      Promise.all(jobs).catch(function () {}).then(function () {
+        location.reload();
+      });
+    },
+
     'export': function () {
       var box = document.getElementById('io-box');
       box.value = Store.exportJSON(state);
@@ -1080,7 +1106,7 @@ var App = (function () {
     'lg-cat': 1, 'tm-cat': 1, 'sb-cat': 1, 'sb-kind': 1, 'tp-cat': 1,
     'group-toggle': 1, 'groups-expand': 1, 'groups-collapse': 1, 'quest-sort': 1, 'sb-mode': 1,
     'cal-prev': 1, 'cal-next': 1, 'cal-today': 1, 'cal-pick': 1,
-    'export': 1, 'lore-read-all': 1, 'undo': 1
+    'export': 1, 'lore-read-all': 1, 'undo': 1, 'force-refresh': 1
   };
 
   var LABELS = {
@@ -1178,6 +1204,7 @@ var App = (function () {
   }
 
   return {
+    BUILD: BUILD,
     boot: boot,
     logActivity: function (f) { logActivity(f); },
     getState: function () { return state; },

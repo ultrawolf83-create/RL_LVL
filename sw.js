@@ -1,9 +1,14 @@
 // Offline support, so the app opens on a phone with no signal.
 //
-// Bump CACHE when you change any file below, or an installed phone will keep
-// serving the old copy. The fetch handler answers from cache first and
-// refreshes in the background, so a stale file survives at most one launch.
-var CACHE = 'rl-lvl-v1';
+// Network-first, deliberately. The first version was cache-first, which meant
+// an edit did not reach an installed device until the cache version was bumped
+// by hand - and that was forgotten twice, leaving a phone running code from
+// days earlier with no sign anything was wrong. Correctness beats the few
+// milliseconds cache-first saves on a personal app of this size.
+//
+// So: try the network, fall back to the cache when it fails. Online you always
+// have the current code. Offline you have the last copy that loaded.
+var CACHE = 'rl-lvl-v2';
 
 var SHELL = [
   './',
@@ -28,29 +33,36 @@ var SHELL = [
 ];
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () {
-    return self.skipWaiting();
-  }));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then(function (c) { return c.addAll(SHELL); })
+      .then(function () { return self.skipWaiting(); })
+  );
 });
 
 self.addEventListener('activate', function (e) {
-  e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.map(function (k) { return k === CACHE ? null : caches.delete(k); }));
-  }).then(function () { return self.clients.claim(); }));
+  e.waitUntil(
+    caches.keys().then(function (keys) {
+      return Promise.all(keys.map(function (k) { return k === CACHE ? null : caches.delete(k); }));
+    }).then(function () { return self.clients.claim(); })
+  );
 });
 
 self.addEventListener('fetch', function (e) {
   if (e.request.method !== 'GET') return;
+  if (new URL(e.request.url).origin !== self.location.origin) return;
+
   e.respondWith(
-    caches.match(e.request).then(function (hit) {
-      var live = fetch(e.request).then(function (res) {
-        if (res && res.status === 200 && res.type === 'basic') {
-          var copy = res.clone();
-          caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
-        }
-        return res;
-      }).catch(function () { return hit; });
-      return hit || live;
+    fetch(e.request).then(function (res) {
+      if (res && res.status === 200 && res.type === 'basic') {
+        var copy = res.clone();
+        caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
+      }
+      return res;
+    }).catch(function () {
+      return caches.match(e.request).then(function (hit) {
+        return hit || caches.match('./index.html');
+      });
     })
   );
 });

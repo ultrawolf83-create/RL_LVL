@@ -836,9 +836,12 @@ var Screens = (function () {
              '  <span class="muted">' + Cal.dayType(state, today) + '</span>') +
         stat('Undo depth', History.depth() + ' / ' + History.LIMIT) +
         stat('Save', (saveBytes < 0 ? '?' : Math.round(saveBytes / 1024) + ' KB') +
-             '  <span class="muted">v' + state.version + '</span>') +
+             '  <span class="muted">schema v' + state.version + '</span>') +
         stat('Log', num(state.log.length) + ' entries') +
-      '</div>');
+        stat('Build', (window.App && App.BUILD) ? esc(App.BUILD) : 'unknown') +
+      '</div>' +
+      '<p class="small muted" style="margin-top:12px">If Build is not what you expect, something is serving you a ' +
+      'cached copy. Hard-refresh with Ctrl+Shift+R, or use Records &rarr; Save data &rarr; Force refresh.</p>');
 
     out += panel('Pause the System', paused ? 'paused' : 'running',
       '<p class="hint">While paused: no penalties, no streak changes, no gates. Quests still roll and still pay ' +
@@ -967,7 +970,11 @@ var Screens = (function () {
         '<button class="btn" data-action="import">Import save</button> ' +
         '<button class="btn btn-danger" data-action="wipe">Erase everything</button></div></div>' +
       '<textarea id="io-box" rows="4" placeholder="Paste a save here, then press Import." style="margin-top:12px"></textarea>' +
-      '<div class="small muted">Browser storage can be cleared by accident. Export now and then.</div>');
+      '<div class="small muted">Browser storage can be cleared by accident. Export now and then.</div>' +
+      '<div style="margin-top:16px;border-top:1px solid var(--line-soft);padding-top:14px">' +
+      '<p class="hint">If the app looks out of date after an update &mdash; a screen you expect is missing &mdash; this ' +
+      'throws away the offline copy and reloads from source. Your save is not touched.</p>' +
+      '<button class="btn" data-action="force-refresh">Force refresh</button></div>');
 
     return out;
   }
