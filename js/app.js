@@ -922,6 +922,62 @@ var App = (function () {
 
     'unpause': function () { ACTIONS['toggle-pause'](); },
 
+    // Moves the save's idea of when it last saw you, then runs the real
+    // rollover. Nothing is faked: penalties, the fresh roll, the week and the
+    // gate check all go through the same code a genuine new day would.
+    'dev-skip': function () {
+      var days = Math.max(1, Math.min(30, numVal('dv-days') || 1));
+      var back = Cal.addDays(Cal.todayKey(), -days);
+      state.player.lastActiveDate = back;
+      state.daily.date = back;
+      say(days + (days === 1 ? ' day' : ' days') + ' skipped. The rollover ran for real.',
+          'Skipped ' + days + 'd.', 'info');
+      boot(true);
+    },
+
+    'dev-reroll': function () {
+      var today = Cal.todayKey();
+      state.daily.date = today;
+      state.daily.quests = Quests.rollDaily(state, today);
+      say('Today re-rolled. ' + state.daily.quests.length + ' quests.',
+          'Re-rolled: ' + state.daily.quests.length + ' quests.', 'info');
+      save(); flush(); paint();
+    },
+
+    'dev-gate': function () {
+      var today = Cal.todayKey();
+      if (Cal.dayType(state, today) !== 'normal') {
+        UI.toast('Gates do not open on a ' + Cal.dayType(state, today) + ' day. Resume the System first.', 'bad');
+        return;
+      }
+      // rng of 0 is always under GATE_CHANCE, so this forces the roll.
+      var gate = Quests.maybeOpenGate(state, today, Date.now(), function () { return 0; });
+      if (!gate) { UI.toast('No gate could be built. Every attribute may be frozen.', 'bad'); return; }
+      state.gate = gate;
+      say('A gate has opened. ' + gate.name + ', rank ' + gate.rank + '.', 'Gate opened: ' + gate.name, 'info');
+      save(); flush(); paint();
+    },
+
+    'dev-grant': function () {
+      var amount = Math.max(1, numVal('dv-exp'));
+      var cat = categoryById(val('dv-cat'));
+      if (!cat) return;
+      grantExp(cat.id, amount);
+      say(num(amount) + ' EXP granted to ' + cat.name + '.', '+' + amount + ' EXP to ' + cat.name, 'good');
+      afterChange();
+      save(); flush();
+    },
+
+    'dev-set': function () {
+      state.player.streak = Math.max(0, numVal('dv-streak'));
+      if (state.player.streak > (state.player.bestStreak || 0)) state.player.bestStreak = state.player.streak;
+      state.player.gold = Math.max(0, numVal('dv-gold'));
+      say('Streak ' + state.player.streak + ', gold ' + state.player.gold + '.',
+          'Streak and gold set.', 'info');
+      afterChange();
+      save(); flush();
+    },
+
     'clear-punishment': function () {
       var res = Quests.clearPunishment(state);
       if (!res.changed) { UI.toast('There is nothing to clear.', ''); return; }
@@ -1045,7 +1101,9 @@ var App = (function () {
     'unable-on': 'that unable day', 'unable-off': 'that change',
     'wipe': 'the wipe', 'import': 'that import', 'restore-backup': 'that restore',
     'toggle-pause': 'that pause', 'unpause': 'that resume',
-    'clear-punishment': 'clearing the punishment'
+    'clear-punishment': 'clearing the punishment',
+    'dev-skip': 'skipping those days', 'dev-reroll': 'that re-roll',
+    'dev-gate': 'forcing that gate', 'dev-grant': 'that grant', 'dev-set': 'that change'
   };
 
   function isFormControl(el) {

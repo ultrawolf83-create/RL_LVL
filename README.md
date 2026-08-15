@@ -70,16 +70,26 @@ Keep the whole folder together when you move it. `index.html` needs `css/` and
 
 ## While you are still calibrating it
 
-**Records → Developer → Pause the System.** While paused nothing can be lost:
-no penalties, no streak breaks, no gates. Quests still roll and still pay out.
-A gold banner sits on every screen so you never forget it is on. Resume when the
-numbers feel right.
+Everything for that lives on the **Dev** tab, last in the nav. It opens with a
+read-only inspector — rank, total level, streak, perks unlocked, records
+unsealed, save size, schema version, undo depth — then the tools:
 
-**Records → Developer → Clear punishment.** Undoes a penalty that already
-landed: drops the penalty quest, hands back the EXP it took, and puts your
-streak back where it was. The panel shows exactly what is owed before you press
-it, and it is undoable like anything else. For when a penalty landed because the
-app was wrong, not because you were.
+- **Pause the System.** Nothing can be lost: no penalties, no streak breaks, no
+  gates. Quests still roll and still pay out. A gold banner sits on every screen
+  and the Dev tab carries a `II` badge, so you cannot forget it is on.
+- **Clear punishment.** Undoes a penalty that already landed: drops the penalty
+  quest, hands back the EXP it took, restores the streak. The panel states what
+  is owed before you press it.
+- **Skip days.** Runs the real rollover rather than faking it — yesterday
+  resolves, penalties land, today rolls fresh, the week and any gate are
+  checked. It moves the save's idea of when it last saw you, not your clock.
+- **Re-roll today** and **Open a gate**, for testing content without waiting for
+  a 12% random roll.
+- **Grant EXP**, and set your **streak** and **gold** directly.
+
+Everything there is undoable. Be aware that granting EXP raises your total
+level, which unseals lore records — so EXP you hand yourself spends part of the
+story.
 
 ## Categories
 

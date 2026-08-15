@@ -792,6 +792,14 @@ var Screens = (function () {
         '<div class="actions"><button class="btn btn-primary" data-action="cat-add">Add category</button></div>' +
       '</div>' + cats);
 
+    return out + recordsTail(state);
+  }
+
+  // Dev ----------------------------------------------------------------------
+
+  function dev(state) {
+    var i;
+    var today = Cal.todayKey();
     var paused = state.dev && state.dev.paused;
     var pq = state.daily && state.daily.penaltyQuest;
     var lp = state.lastPenalty;
@@ -799,28 +807,87 @@ var Screens = (function () {
     if (lp) for (i = 0; i < lp.losses.length; i++) owed += lp.losses[i].amount;
     var punished = !!pq || !!lp;
 
-    var punishState = punished
-      ? '<div class="small" style="margin-bottom:10px">' +
-          (pq ? '<span class="danger">Penalty quest active</span> &mdash; ' + esc(pq.text) + '. Gold income is stopped.<br>' : '') +
-          (lp ? '<span class="muted">From ' + esc(lp.date) + ': ' + num(owed) + ' EXP taken, streak was ' +
-                lp.streakBefore + '.</span>' : '') +
-        '</div>'
-      : '<div class="small muted" style="margin-bottom:10px">Nothing owed. No penalty quest, no EXP to hand back.</div>';
+    var total = Engine.totalLevels(state);
+    var open = Lore.unlocked(total).length;
+    var nextRec = Lore.nextSealed(total);
+    var cleared = 0;
+    for (i = 0; i < state.daily.quests.length; i++) if (state.daily.quests[i].done) cleared++;
+    var saveBytes = 0;
+    try { saveBytes = JSON.stringify(state).length; } catch (e) { saveBytes = -1; }
 
-    out += panel('Developer', paused ? 'paused' : 'running',
-      '<p class="hint">Pausing suspends penalties, streak changes, and gates entirely. Quests still roll and still ' +
-      'pay out &mdash; you simply cannot lose anything. Use it while the app is being tuned.</p>' +
+    function stat(k, v) {
+      return '<div class="dev-stat"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>';
+    }
+
+    var out = panel('Dev', 'calibration tools &mdash; everything here is undoable',
+      '<p class="hint"><span class="danger">These are cheats.</span> They exist so the numbers can be tuned ' +
+      'without waiting days for a rollover. Granting EXP raises your total level, which unseals lore records &mdash; ' +
+      'so anything you hand yourself here spends part of the story.</p>' +
+      '<div class="dev-stats">' +
+        stat('Rank', Engine.rankFor(total)) +
+        stat('Total level', total) +
+        stat('Lifetime EXP', num(state.stats.totalExp)) +
+        stat('Streak', state.player.streak + 'd  <span class="muted">best ' + (state.player.bestStreak || 0) + '</span>') +
+        stat('EXP bonus', '+' + Math.round((Engine.streakBonus(state.player.streak, Perks.streakCap(state)) - 1) * 100) + '%') +
+        stat('Gold', num(state.player.gold)) +
+        stat('Perks', Perks.activePerks(state).length + ' / ' + Perks.visibleDefs(state).length) +
+        stat('Records', open + ' / ' + Lore.ENTRIES.length + (nextRec ? '  <span class="muted">next at ' + nextRec.at + '</span>' : '')) +
+        stat('Today', cleared + ' / ' + state.daily.quests.length + ' cleared' +
+             '  <span class="muted">' + Cal.dayType(state, today) + '</span>') +
+        stat('Undo depth', History.depth() + ' / ' + History.LIMIT) +
+        stat('Save', (saveBytes < 0 ? '?' : Math.round(saveBytes / 1024) + ' KB') +
+             '  <span class="muted">v' + state.version + '</span>') +
+        stat('Log', num(state.log.length) + ' entries') +
+      '</div>');
+
+    out += panel('Pause the System', paused ? 'paused' : 'running',
+      '<p class="hint">While paused: no penalties, no streak changes, no gates. Quests still roll and still pay ' +
+      'out &mdash; you simply cannot lose anything.</p>' +
       '<button class="btn ' + (paused ? 'btn-primary' : 'btn-danger') + '" data-action="toggle-pause">' +
-      (paused ? 'Resume the System' : 'Pause the System') + '</button>' +
-      '<div style="margin-top:18px;border-top:1px solid var(--line-soft);padding-top:14px">' +
-      '<p class="hint">Clearing the punishment drops the penalty quest, hands back the EXP the last one took, ' +
-      'and puts your streak back where it was. For when a penalty landed because the app was wrong, not because ' +
-      'you were. It is undoable like anything else.</p>' +
-      punishState +
-      '<button class="btn' + (punished ? ' btn-primary' : '') + '" data-action="clear-punishment"' +
-      (punished ? '' : ' disabled') + '>Clear punishment</button></div>');
+      (paused ? 'Resume the System' : 'Pause the System') + '</button>');
 
-    return out + recordsTail(state);
+    out += panel('Punishment', punished ? 'something is owed' : 'nothing owed',
+      '<p class="hint">Drops the penalty quest, hands back the EXP the last penalty took, and puts your streak ' +
+      'back where it was. For when a penalty landed because the app was wrong, not because you were.</p>' +
+      (punished
+        ? '<div class="small" style="margin-bottom:12px">' +
+            (pq ? '<span class="danger">Penalty quest active</span> &mdash; ' + esc(pq.text) + '. Gold income is stopped.<br>' : '') +
+            (lp ? '<span class="muted">From ' + esc(lp.date) + ': ' + num(owed) + ' EXP taken, streak was ' +
+                  lp.streakBefore + '.</span>' : '') +
+          '</div>'
+        : '<div class="small muted" style="margin-bottom:12px">No penalty quest, no EXP to hand back.</div>') +
+      '<button class="btn' + (punished ? ' btn-primary' : '') + '" data-action="clear-punishment"' +
+      (punished ? '' : ' disabled') + '>Clear punishment</button>');
+
+    out += panel('Time', 'last active ' + esc(state.player.lastActiveDate || 'never'),
+      '<p class="hint">Skipping a day runs the real rollover: yesterday resolves, penalties land, today rolls ' +
+      'fresh, and the week and any gate are checked. It does not change your computer\'s clock &mdash; it moves the ' +
+      'save\'s idea of when it last saw you.</p>' +
+      '<div class="row">' +
+        '<label class="field narrow"><span>Days</span><input id="dv-days" type="number" min="1" max="30" value="1"></label>' +
+        '<div class="actions">' +
+          '<button class="btn btn-danger" data-action="dev-skip">Skip that many days</button>' +
+          '<button class="btn" data-action="dev-reroll">Re-roll today</button>' +
+          '<button class="btn" data-action="dev-gate"' + (state.gate ? ' disabled' : '') + '>' +
+            (state.gate ? 'Gate already open' : 'Open a gate') + '</button>' +
+        '</div>' +
+      '</div>');
+
+    out += panel('Grant', 'straight into an attribute',
+      '<div class="row">' +
+        '<label class="field"><span>Attribute</span><select id="dv-cat">' + categoryOptions(state) + '</select></label>' +
+        '<label class="field narrow"><span>EXP</span><input id="dv-exp" type="number" min="1" value="500"></label>' +
+        '<div class="actions"><button class="btn btn-primary" data-action="dev-grant">Grant EXP</button></div>' +
+      '</div>' +
+      '<div class="row" style="margin-top:6px">' +
+        '<label class="field narrow"><span>Streak</span><input id="dv-streak" type="number" min="0" max="400" value="' +
+          state.player.streak + '"></label>' +
+        '<label class="field narrow"><span>Gold</span><input id="dv-gold" type="number" min="0" value="' +
+          state.player.gold + '"></label>' +
+        '<div class="actions"><button class="btn" data-action="dev-set">Set those</button></div>' +
+      '</div>');
+
+    return out;
   }
 
   // Daily and weekly quest templates. Lives on the Create screen.
@@ -907,7 +974,7 @@ var Screens = (function () {
 
   return {
     bind: bind, status: status, quests: quests, calendar: calendar, archive: archive,
-    journey: journey, log: log, shop: shop, records: records, create: create,
+    journey: journey, log: log, shop: shop, records: records, create: create, dev: dev,
     categoryOptions: categoryOptions, subOptions: subOptions, activityOptions: activityOptions
   };
 })();

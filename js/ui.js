@@ -12,7 +12,8 @@ var UI = (function () {
     { id: 'archive',  label: 'Archive'     },
     { id: 'log',      label: 'Log'         },
     { id: 'shop',     label: 'Shop'        },
-    { id: 'records',  label: 'Records'     }
+    { id: 'records',  label: 'Records'     },
+    { id: 'dev',      label: 'Dev'         }
   ];
 
   // The single injection boundary. Everything the player types passes here.
@@ -74,6 +75,10 @@ var UI = (function () {
         for (var m = 0; m < state.mainQuests.length; m++) if (state.mainQuests[m].status === 'active') active++;
         if (active) badge = '<span class="rail-badge dim">' + active + '</span>';
       }
+      // A paused System is easy to forget about, so the rail says so.
+      if (sc.id === 'dev' && state.dev && state.dev.paused) {
+        badge = '<span class="rail-badge">II</span>';
+      }
       if (sc.id === 'archive') {
         var open = Lore.unlocked(Engine.totalLevels(state));
         var seen = (state.lore && state.lore.read) || [];
@@ -108,6 +113,7 @@ var UI = (function () {
     else if (screen === 'calendar') html = Screens.calendar(state, ctx);
     else if (screen === 'archive') html = Screens.archive(state);
     else if (screen === 'create') html = Screens.create(state);
+    else if (screen === 'dev') html = Screens.dev(state);
     else if (screen === 'journey') html = Screens.journey(state);
     else if (screen === 'log') html = Screens.log(state, ctx);
     else if (screen === 'shop') html = Screens.shop(state);
