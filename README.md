@@ -9,17 +9,15 @@ and long main quests end in boss fights.
 The app installs to a phone home screen as a PWA — its own icon, opens
 fullscreen with no browser bars, and works offline once loaded.
 
-### Quick test, same Wi-Fi, no accounts
+### Same Wi-Fi, no accounts, right now
 
-On the laptop:
+Double-click **`Start RL_LVL (phone).bat`** on the laptop. It prints an address
+like `http://192.168.1.22:8777` — type that into your phone's browser. Windows
+may ask to allow Python through the firewall the first time; say yes for
+private networks or the phone cannot reach it.
 
-```bash
-python devserver.py 8777 lan
-```
-
-It prints an address like `http://192.168.1.22:8777`. Type that into your
-phone's browser while both are on the same Wi-Fi. Good for trying it out;
-the laptop has to be awake and on the network.
+Keep the console window open while you use it. The laptop has to be awake and
+on the same network, so this is for trying it out rather than daily use.
 
 ### Properly, from anywhere: GitHub Pages
 
@@ -55,8 +53,14 @@ occasionally — running both as live saves will diverge.
 
 ## Opening it
 
-Double-click **`index.html`**. It opens in your browser. No install, no server,
-no internet connection.
+Double-click **`Start RL_LVL.bat`**. It serves the app with caching switched
+off and opens your browser on a fresh copy, which is the reliable way in — a
+plain `index.html` can be served to you from the browser cache and quietly show
+you an older version. Keep the console window open while you use it.
+
+You can still double-click **`index.html`** directly if you prefer; just be
+aware that if a screen you expect is missing, that is why. The **Dev** tab
+shows a Build stamp so you can tell.
 
 To get a shortcut: right-click `index.html` → Send to → Desktop (create shortcut).
 

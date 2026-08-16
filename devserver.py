@@ -69,13 +69,21 @@ if __name__ == "__main__":
     port = int(ports[0]) if ports else 8777
 
     host = "0.0.0.0" if lan else "127.0.0.1"
+    # flush=True because this output is the whole point when serving to a
+    # phone, and Python buffers stdout the moment it is not a terminal.
     if lan:
         # Bind every interface so a phone on the same Wi-Fi can reach it.
         # Anyone on your network can too, so use this for testing, not always.
-        print("serving on http://%s:%d  (open this on your phone)" % (lan_address(), port))
-    print("serving on http://localhost:%d (no-cache)" % port)
+        print("", flush=True)
+        print("    ON YOUR PHONE, GO TO:   http://%s:%d" % (lan_address(), port), flush=True)
+        print("", flush=True)
+        print("    (Windows may ask to allow Python through the firewall.", flush=True)
+        print("     Say yes for private networks, or the phone cannot connect.)", flush=True)
+        print("", flush=True)
+    print("serving on http://localhost:%d (no-cache)" % port, flush=True)
     if not lan:
-        print("add 'lan' to let a phone on the same Wi-Fi connect: python devserver.py %d lan" % port)
+        print("add 'lan' to let a phone on the same Wi-Fi connect: python devserver.py %d lan" % port,
+              flush=True)
 
     if launch:
         open_when_ready(port)
