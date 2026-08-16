@@ -43,13 +43,25 @@ git push -u origin main
 - **iPhone / Safari** — Share → *Add to Home Screen*. Safari only; Chrome on
   iOS cannot install PWAs.
 
-### One thing to know first
+### Moving a character between devices
 
 Progress is stored per-browser, so **your phone starts a separate save**. There
-is no server and no account, by design. To move a character across, use
-**Records → Export save** on one device and paste it into Import on the other.
-Pick one device as the real one and treat the other as a viewer, or export
-occasionally — running both as live saves will diverge.
+is no server and no account, by design.
+
+To move one across: **Records → Save data → Copy save** on one device,
+**Paste save** on the other.
+
+An import that would set you back is **refused until you confirm**, and it tells
+you exactly what you would lose — *"lifetime EXP drops 4790 → 1597, log loses 54
+entries"*. So a stale phone save cannot quietly overwrite weeks of laptop
+progress. An import that is clearly ahead goes straight through; an identical
+one does nothing. And it is undoable either way.
+
+The check compares lifetime EXP first, since that only ever goes up, then log
+length and last-active date.
+
+Running both devices as live saves will still diverge — the guard makes that
+safe to notice, not impossible to do.
 
 ## Opening it
 
@@ -149,6 +161,28 @@ it costs.
 The part worth internalising: pay **more** for what you dread and **less** for
 what you'd do anyway. The number isn't a description of the task, it's a bribe.
 Whatever you overpay for is what you'll end up doing.
+
+## Trends
+
+Reads your log back. Last seven days against the seven before it, your best day,
+how many days you were actually active, EXP per week stacked by attribute over a
+window you choose, and each attribute's share of everything you have logged
+alongside **when you last touched it**.
+
+That last column is the point. A tracker is good at showing what you did and bad
+at showing what you stopped doing — an attribute sitting at nine days of silence
+is the thing worth seeing.
+
+The same signal appears on **Status** under *Today*: what you have earned, what
+is still open, and a **Gone quiet** row for anything untouched for a week.
+Frozen attributes never appear there; silence from those is deliberate.
+
+## Searching the log
+
+The Log screen filters by text, attribute, and date range, with running totals
+for whatever you filtered to, and an **Export CSV** button that exports the
+filtered set — so "how much did I actually study in September" is one filter
+away.
 
 ## The Threshold Program
 
@@ -364,7 +398,7 @@ Everything is plain files you can edit.
 
 ## Tests
 
-Open **`tests.html`** in the same browser. It runs 558 assertions against the
+Open **`tests.html`** in the same browser. It runs 610 assertions against the
 logic modules and prints `PASS n / FAIL n`. Run it after any edit to the files
 above — it will catch a mistuned curve or a broken penalty rule immediately.
 

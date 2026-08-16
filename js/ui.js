@@ -7,6 +7,7 @@ var UI = (function () {
     { id: 'status',   label: 'Status'      },
     { id: 'quests',   label: 'Quests'      },
     { id: 'calendar', label: 'Calendar'    },
+    { id: 'trends',   label: 'Trends'      },
     { id: 'journey',  label: 'Main Quests' },
     { id: 'create',   label: 'Create'      },
     { id: 'archive',  label: 'Archive'     },
@@ -114,6 +115,7 @@ var UI = (function () {
     else if (screen === 'archive') html = Screens.archive(state);
     else if (screen === 'create') html = Screens.create(state);
     else if (screen === 'dev') html = Screens.dev(state);
+    else if (screen === 'trends') html = Screens.trends(state, ctx);
     else if (screen === 'journey') html = Screens.journey(state);
     else if (screen === 'log') html = Screens.log(state, ctx);
     else if (screen === 'shop') html = Screens.shop(state);

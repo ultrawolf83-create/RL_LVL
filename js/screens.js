@@ -160,6 +160,60 @@ var Screens = (function () {
     return html;
   }
 
+  // What the app should answer the moment it opens: where am I today, what is
+  // left, and what have I stopped touching.
+  function todayPanel(state) {
+    var today = Cal.todayKey();
+    var day = Cal.daySummary(state, today);
+    var quests = state.daily.date === today ? state.daily.quests : [];
+    var i, done = 0, habitsDone = 0, habits = 0, left = [];
+    for (i = 0; i < quests.length; i++) {
+      if (quests[i].habit) habits++;
+      if (quests[i].done) { done++; if (quests[i].habit) habitsDone++; }
+      else left.push(quests[i]);
+    }
+
+    var body = '<div class="dev-stats">' +
+      '<div class="dev-stat"><div class="k">Earned today</div><div class="v">' + num(day.exp) + ' EXP' +
+        (day.gold ? ' <span class="muted gold">+' + num(day.gold) + 'g</span>' : '') + '</div></div>' +
+      '<div class="dev-stat"><div class="k">Quests</div><div class="v">' + done + ' / ' + quests.length +
+        (quests.length && done === quests.length ? ' <span class="good">clear</span>' : '') + '</div></div>' +
+      (habits
+        ? '<div class="dev-stat"><div class="k">Upkeep</div><div class="v">' + habitsDone + ' / ' + habits +
+          (habitsDone === habits ? ' <span class="good">done</span>' : '') + '</div></div>'
+        : '') +
+      '<div class="dev-stat"><div class="k">Entries</div><div class="v">' + day.entries + '</div></div>' +
+    '</div>';
+
+    if (left.length) {
+      var names = '';
+      for (i = 0; i < left.length && i < 4; i++) {
+        names += '<div class="ms">' + esc(left[i].text) +
+          ' <span class="muted small">' + num(left[i].exp) + ' EXP</span></div>';
+      }
+      if (left.length > 4) names += '<div class="small muted">and ' + (left.length - 4) + ' more</div>';
+      body += '<div style="margin-top:14px"><div class="label small muted" style="letter-spacing:1.6px;' +
+        'text-transform:uppercase;margin-bottom:6px">Still open</div>' + names + '</div>';
+    } else if (quests.length) {
+      body += '<div class="small good" style="margin-top:14px">Everything cleared. Nothing owed today.</div>';
+    }
+
+    // Silence is the thing a tracker is worst at surfacing, so name it.
+    var cold = Trends.neglected(state, 7, today);
+    if (cold.length) {
+      var warn = '';
+      for (i = 0; i < cold.length; i++) {
+        warn += '<span class="chip locked" style="color:var(--danger);border-color:#4a1c1e">' +
+          esc(cold[i].name) + ' &middot; ' +
+          (cold[i].days === null ? 'never' : cold[i].days + 'd') + '</span>';
+      }
+      body += '<div style="margin-top:14px"><div class="label small muted" style="letter-spacing:1.6px;' +
+        'text-transform:uppercase;margin-bottom:6px">Gone quiet</div>' + warn + '</div>';
+    }
+
+    return panel('Today', esc(today), body);
+  }
+
   function status(state, ctx) {
     ctx = ctx || {};
     var rank = Engine.rankFor(Engine.totalLevels(state));
@@ -182,6 +236,7 @@ var Screens = (function () {
     var out = '';
     if (penalty) out += '<div class="banner">Penalty quest active &mdash; gold income is suspended until it is cleared.</div>';
     out += panel('Status', 'Rank ' + rank, hero);
+    out += todayPanel(state);
     out += panel('Attributes', 'frozen = no quests, no penalties', bars(state));
 
     var subParent = ctx.subCat || state.categories[0].id;
@@ -684,9 +739,35 @@ var Screens = (function () {
       '<div class="actions"><button class="btn btn-primary" data-action="log-add">Log it</button></div></div>' +
       '<div class="small muted">Backdated entries award EXP but never advance a past quest or undo a penalty.</div>');
 
-    var rows = '', shown = 0;
-    for (var i = state.log.length - 1; i >= 0 && shown < 40; i--, shown++) {
-      var e = state.log[i];
+    var filter = ctx.logFilter || {};
+    var entries = Trends.filterLog(state, filter);
+    var sums = Trends.totals(entries);
+    var filtering = !!(filter.text || filter.categoryId || filter.from || filter.to);
+    var CAP = 200;
+
+    var controls = '<div class="row">' +
+      '<label class="field"><span>Search</span><input id="lf-text" value="' + esc(filter.text || '') +
+        '" placeholder="activity or note" data-action="log-filter"></label>' +
+      '<label class="field"><span>Attribute</span><select id="lf-cat" data-action="log-filter">' +
+        '<option value="">All</option>' + categoryOptions(state, filter.categoryId) + '</select></label>' +
+      '<label class="field narrow"><span>From</span><input id="lf-from" type="date" value="' +
+        esc(filter.from || '') + '" data-action="log-filter"></label>' +
+      '<label class="field narrow"><span>To</span><input id="lf-to" type="date" value="' +
+        esc(filter.to || '') + '" data-action="log-filter"></label>' +
+      '<div class="actions">' +
+        (filtering ? '<button class="btn btn-sm" data-action="log-filter-clear">Clear</button>' : '') +
+        '<button class="btn btn-sm" data-action="log-csv">Export CSV</button>' +
+      '</div></div>' +
+      '<div class="small" style="margin-bottom:12px">' +
+        '<span class="muted">' + (filtering ? 'Matching' : 'All') + '</span> ' +
+        num(sums.count) + ' entries &middot; <span class="good">' + num(sums.exp) + ' EXP</span> &middot; ' +
+        '<span class="gold">' + num(sums.gold) + ' gold</span>' +
+        (entries.length > CAP ? ' <span class="muted">&mdash; showing the newest ' + CAP + '</span>' : '') +
+      '</div>';
+
+    var rows = '';
+    for (var i = 0; i < entries.length && i < CAP; i++) {
+      var e = entries[i];
       rows += '<tr><td class="muted">' + esc(e.forDate) + (e.backdated ? ' &#8617;' : '') +
         (e.edited ? ' <span class="muted" title="edited">&#9998;</span>' : '') + '</td>' +
         '<td><span class="quest-cat">' + esc(catName(state, e.categoryId)) + '</span>' +
@@ -700,12 +781,12 @@ var Screens = (function () {
         '<td class="num"><button class="btn btn-sm btn-icon btn-danger" data-action="log-delete" ' +
           'data-id="' + esc(e.id) + '" title="Delete this entry">&times;</button></td></tr>';
     }
-    out += panel('History', state.log.length + ' entries',
-      (rows
-        ? '<p class="hint">Correct an amount in place, or strike an entry out. EXP and Gold move with it, in ' +
-          'full &mdash; a correction can take a level back, because that level was never earned. Every change ' +
-          'here is undoable.</p><table class="log">' + rows + '</table>'
-        : '<div class="empty">Nothing logged yet.</div>'));
+    out += panel('History', num(state.log.length) + ' entries total',
+      '<p class="hint">Correct an amount in place, or strike an entry out. EXP and Gold move with it, in full ' +
+      '&mdash; a correction can take a level back, because that level was never earned. Every change here is ' +
+      'undoable.</p>' + controls +
+      (rows ? '<table class="log">' + rows + '</table>'
+            : '<div class="empty">' + (filtering ? 'Nothing matches that filter.' : 'Nothing logged yet.') + '</div>'));
     return out;
   }
 
@@ -793,6 +874,108 @@ var Screens = (function () {
       '</div>' + cats);
 
     return out + recordsTail(state);
+  }
+
+  // Trends -------------------------------------------------------------------
+
+  function catColourIndex(state, categoryId) {
+    for (var i = 0; i < state.categories.length; i++) if (state.categories[i].id === categoryId) return i % 5;
+    return 4;
+  }
+
+  function trends(state, ctx) {
+    var today = Cal.todayKey();
+    var weeks = ctx.trendWeeks || 10;
+    var sum = Trends.summary(state, today);
+    var i;
+
+    if (!state.log.length) {
+      return panel('Trends', 'nothing to read yet',
+        '<div class="empty">Log something and this fills in. It reads your history back &mdash; there is nothing ' +
+        'to set up.</div>');
+    }
+
+    function tile(k, v, note) {
+      return '<div class="dev-stat"><div class="k">' + k + '</div><div class="v">' + v +
+        (note ? ' <span class="muted">' + note + '</span>' : '') + '</div></div>';
+    }
+
+    var deltaText = sum.changePct === null
+      ? '<span class="muted">no baseline</span>'
+      : (sum.delta >= 0 ? '<span class="good">+' + num(sum.delta) + '</span>'
+                        : '<span class="danger">' + num(sum.delta) + '</span>') +
+        ' <span class="muted">' + (sum.changePct >= 0 ? '+' : '') + sum.changePct + '%</span>';
+
+    var out = panel('Trends', 'read back from ' + num(state.log.length) + ' log entries',
+      '<div class="dev-stats">' +
+        tile('Last 7 days', num(sum.last7) + ' EXP', num(sum.perDay) + '/day') +
+        tile('Vs week before', deltaText, 'was ' + num(sum.prev7)) +
+        tile('Best day', sum.best ? num(sum.best.exp) + ' EXP' : '&mdash;', sum.best ? sum.best.date : '') +
+        tile('Active days', num(sum.activeDays), num(sum.perActiveDay) + '/day') +
+      '</div>');
+
+    // Weekly bars, stacked by attribute.
+    var wk = Trends.weekly(state, weeks, today);
+    var peak = 0;
+    for (i = 0; i < wk.length; i++) if (wk[i].total > peak) peak = wk[i].total;
+
+    var rows = '';
+    for (i = 0; i < wk.length; i++) {
+      var w = wk[i];
+      var segs = '';
+      for (var c = 0; c < state.categories.length; c++) {
+        var cid = state.categories[c].id;
+        var got = w.byCat[cid] || 0;
+        if (!got) continue;
+        segs += '<i class="s' + catColourIndex(state, cid) + '" style="width:' +
+          (peak ? (got / peak) * 100 : 0).toFixed(2) + '%" title="' +
+          esc(state.categories[c].name) + ' ' + num(got) + ' EXP"></i>';
+      }
+      rows += '<div class="wk-row">' +
+        '<span class="wk-label">' + esc(w.start.slice(5)) + '</span>' +
+        '<span class="wk-bar">' + segs + '</span>' +
+        '<span class="wk-total">' + (w.total ? num(w.total) : '&mdash;') + '</span></div>';
+    }
+
+    var legend = '';
+    for (i = 0; i < state.categories.length; i++) {
+      legend += '<span class="bk s' + (i % 5) + '">' + esc(state.categories[i].name) + '</span>';
+    }
+
+    out += panel('By week', 'newest first &middot; widest bar is ' + num(peak) + ' EXP',
+      '<div class="row" style="margin-bottom:12px">' +
+        '<label class="field narrow"><span>Weeks</span><select id="tr-weeks" data-action="tr-weeks">' +
+          [4, 8, 10, 16, 26, 52].map(function (n) {
+            return '<option value="' + n + '"' + (n === weeks ? ' selected' : '') + '>' + n + '</option>';
+          }).join('') +
+        '</select></label>' +
+      '</div>' +
+      rows + '<div class="balance-key" style="margin-left:0">' + legend + '</div>');
+
+    // Per-attribute standing and silence.
+    var idle = Trends.idle(state, today);
+    var byCatTotal = {};
+    for (i = 0; i < state.log.length; i++) {
+      byCatTotal[state.log[i].categoryId] = (byCatTotal[state.log[i].categoryId] || 0) + state.log[i].exp;
+    }
+    var attrRows = '';
+    for (i = 0; i < idle.length; i++) {
+      var it = idle[i];
+      var got2 = byCatTotal[it.id] || 0;
+      var share = sum.totalExp ? Math.round((got2 / sum.totalExp) * 100) : 0;
+      var silence = it.days === null
+        ? '<span class="muted">never logged</span>'
+        : it.days === 0 ? '<span class="good">today</span>'
+        : it.days >= 7 ? '<span class="danger">' + it.days + ' days ago</span>'
+        : '<span class="muted">' + it.days + ' day' + (it.days === 1 ? '' : 's') + ' ago</span>';
+      attrRows += '<div class="wk-row">' +
+        '<span class="wk-label" style="width:96px">' + esc(it.name) + (it.frozen ? ' <span class="chip frost">F</span>' : '') + '</span>' +
+        '<span class="wk-bar"><i class="s' + (i % 5) + '" style="width:' + share + '%"></i></span>' +
+        '<span class="wk-total" style="width:auto">' + share + '% &middot; ' + silence + '</span></div>';
+    }
+    out += panel('By attribute', 'share of all EXP logged, and when you last touched it', attrRows);
+
+    return out;
   }
 
   // Dev ----------------------------------------------------------------------
@@ -965,9 +1148,15 @@ var Screens = (function () {
       (bHtml || '<div class="empty">No backups yet. The first is taken on your next new day.</div>'));
 
     out += panel('Save data', Store.available ? 'autosaving every second' : 'in memory only',
+      '<p class="hint">Moving a character between devices: <strong>Copy</strong> here, <strong>Paste</strong> ' +
+      'there. An import that would set you back is refused until you confirm, so a stale phone save cannot ' +
+      'quietly overwrite weeks of progress. This save has ' + num(state.stats.totalExp) + ' lifetime EXP across ' +
+      num(state.log.length) + ' entries &mdash; that is what the check compares.</p>' +
       '<div class="row"><div class="actions">' +
-        '<button class="btn btn-primary" data-action="export">Export save</button> ' +
-        '<button class="btn" data-action="import">Import save</button> ' +
+        '<button class="btn btn-primary" data-action="copy-save">Copy save</button> ' +
+        '<button class="btn btn-primary" data-action="paste-save">Paste save</button> ' +
+        '<button class="btn" data-action="export">Show save</button> ' +
+        '<button class="btn" data-action="import">Import from box</button> ' +
         '<button class="btn btn-danger" data-action="wipe">Erase everything</button></div></div>' +
       '<textarea id="io-box" rows="4" placeholder="Paste a save here, then press Import." style="margin-top:12px"></textarea>' +
       '<div class="small muted">Browser storage can be cleared by accident. Export now and then.</div>' +
@@ -982,6 +1171,7 @@ var Screens = (function () {
   return {
     bind: bind, status: status, quests: quests, calendar: calendar, archive: archive,
     journey: journey, log: log, shop: shop, records: records, create: create, dev: dev,
+    trends: trends,
     categoryOptions: categoryOptions, subOptions: subOptions, activityOptions: activityOptions
   };
 })();

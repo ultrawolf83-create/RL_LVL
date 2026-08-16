@@ -8,7 +8,7 @@
 //
 // So: try the network, fall back to the cache when it fails. Online you always
 // have the current code. Offline you have the last copy that loaded.
-var CACHE = 'rl-lvl-v2';
+var CACHE = 'rl-lvl-v3';
 
 var SHELL = [
   './',
@@ -24,6 +24,7 @@ var SHELL = [
   './js/awards.js',
   './js/state.js',
   './js/history.js',
+  './js/trends.js',
   './js/screens.js',
   './js/ui.js',
   './js/app.js',

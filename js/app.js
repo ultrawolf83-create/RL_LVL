@@ -4,7 +4,7 @@ var App = (function () {
   // Bumped when the app changes. Shown on the Dev tab so "am I running the
   // current code, or is something serving me a stale copy" is a question you
   // can answer by looking, rather than by guessing.
-  var BUILD = '2026-08-15c';
+  var BUILD = '2026-08-16a';
 
   var state = null;
   var screen = 'status';
@@ -366,6 +366,37 @@ var App = (function () {
       }
     }
     afterChange();
+  }
+
+  // Every import route lands here, so the guard cannot be walked around by
+  // using a different button. An import that would set you back has to be
+  // confirmed, with the actual figures shown rather than a vague warning.
+  function applyImport(text) {
+    var res = Store.importJSON(String(text || '').trim());
+    if (!res.ok) { UI.toast(res.error, 'bad'); return false; }
+
+    var cmp = Store.compareSaves(state, res.state);
+    if (cmp.verdict === 'older') {
+      if (!window.confirm(
+        'That save is behind the one on this device.\n\n' +
+        cmp.reasons.join('\n') + '\n\n' +
+        'Importing replaces what is here. Continue?')) {
+        UI.toast('Import cancelled. Nothing changed.', '');
+        return false;
+      }
+    } else if (cmp.verdict === 'same') {
+      UI.toast('That save matches this one. Nothing to do.', '');
+      return false;
+    }
+
+    History.push(state, 'that import');
+    state = res.state;
+    levelQueue = [];
+    flush();
+    boot(true);
+    UI.toast('Save imported' + (cmp.verdict === 'older' ? ' — you moved back.' : '.'),
+             cmp.verdict === 'older' ? '' : 'good');
+    return true;
   }
 
   function markArchiveRead() {
@@ -1057,6 +1088,74 @@ var App = (function () {
       });
     },
 
+    'tr-weeks': function (el) { ctx.trendWeeks = Number(el.value) || 10; paint(); },
+
+    'log-filter': function () {
+      ctx.logFilter = {
+        text: val('lf-text').trim(),
+        categoryId: val('lf-cat'),
+        from: val('lf-from'),
+        to: val('lf-to')
+      };
+      paint();
+    },
+
+    'log-filter-clear': function () { ctx.logFilter = {}; paint(); },
+
+    'log-csv': function () {
+      var entries = Trends.filterLog(state, ctx.logFilter || {});
+      if (!entries.length) { UI.toast('Nothing to export with that filter.', 'bad'); return; }
+      var csv = Store.toCsv(state, entries);
+      var name = 'rl_lvl_log_' + Cal.todayKey() + '.csv';
+      try {
+        var url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+        var a = document.createElement('a');
+        a.href = url; a.download = name;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+        UI.toast('Saved ' + name + ' — ' + entries.length + ' rows.', 'good');
+      } catch (e) {
+        // Some contexts refuse a scripted download. Fall back to the box.
+        var box = document.getElementById('io-box');
+        if (box) { box.value = csv; box.select(); }
+        UI.toast('Download blocked, so the CSV is in the box on Records instead.', '');
+      }
+    },
+
+    'copy-save': function () {
+      var text = Store.exportJSON(state);
+      function done() {
+        UI.toast('Save copied. Paste it on the other device.', 'good');
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () {
+          var box = document.getElementById('io-box');
+          if (box) { box.value = text; box.select(); }
+          UI.toast('Could not reach the clipboard. The save is selected in the box — copy it.', '');
+        });
+      } else {
+        var box = document.getElementById('io-box');
+        if (box) { box.value = text; box.select(); }
+        UI.toast('The save is selected in the box — copy it.', '');
+      }
+    },
+
+    'paste-save': function () {
+      if (!navigator.clipboard || !navigator.clipboard.readText) {
+        UI.toast('This browser will not hand over the clipboard. Paste into the box and press Import.', '');
+        var box = document.getElementById('io-box');
+        if (box) box.focus();
+        return;
+      }
+      navigator.clipboard.readText().then(function (text) {
+        applyImport(text);
+      }, function () {
+        UI.toast('Clipboard access refused. Paste into the box and press Import.', '');
+        var b = document.getElementById('io-box');
+        if (b) b.focus();
+      });
+    },
+
     'export': function () {
       var box = document.getElementById('io-box');
       box.value = Store.exportJSON(state);
@@ -1067,12 +1166,7 @@ var App = (function () {
     'import': function () {
       var text = val('io-box').trim();
       if (!text) { UI.toast('Paste a save into the box first.', 'bad'); return; }
-      var res = Store.importJSON(text);
-      if (!res.ok) { UI.toast(res.error, 'bad'); return; }
-      state = res.state;
-      save();
-      boot(true);
-      UI.toast('Save imported.', 'good');
+      applyImport(text);
     },
 
     'wipe': function () {
@@ -1106,7 +1200,8 @@ var App = (function () {
     'lg-cat': 1, 'tm-cat': 1, 'sb-cat': 1, 'sb-kind': 1, 'tp-cat': 1,
     'group-toggle': 1, 'groups-expand': 1, 'groups-collapse': 1, 'quest-sort': 1, 'sb-mode': 1,
     'cal-prev': 1, 'cal-next': 1, 'cal-today': 1, 'cal-pick': 1,
-    'export': 1, 'lore-read-all': 1, 'undo': 1, 'force-refresh': 1
+    'export': 1, 'lore-read-all': 1, 'undo': 1, 'force-refresh': 1,
+    'tr-weeks': 1, 'log-filter': 1, 'log-filter-clear': 1, 'log-csv': 1, 'copy-save': 1
   };
 
   var LABELS = {

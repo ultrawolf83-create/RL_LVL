@@ -1096,6 +1096,136 @@ Engine.awardExp(roundTrip, 4321);
 Engine.removeExp(roundTrip, 4321);
 t.eq([roundTrip.level, roundTrip.exp], [0, 0], 'award then remove the same amount is a clean round trip');
 
+// Trends --------------------------------------------------------------------
+
+function logState(entries) {
+  var s = availState();
+  s.log = entries.map(function (e, i) {
+    return {
+      id: 'lg' + i, ts: i, forDate: e[0], categoryId: e[1], subId: null,
+      activityId: 'x', activityName: e[3] || 'Session', amount: 30, unit: 'min',
+      intensity: 'normal', note: e[4] || '', exp: e[2], gold: Math.round(e[2] * 0.2), backdated: false
+    };
+  });
+  return s;
+}
+
+t.group('trends: summary');
+var TD = '2026-08-14';
+var tr = logState([
+  [TD, 'physical', 100], [TD, 'academic', 50],
+  [Cal.addDays(TD, -1), 'physical', 200],
+  [Cal.addDays(TD, -6), 'personal', 30],
+  [Cal.addDays(TD, -8), 'physical', 500],   // in the previous week
+  [Cal.addDays(TD, -40), 'physical', 999]   // long ago, outside both windows
+]);
+var sm = Trends.summary(tr, TD);
+t.eq(sm.last7, 380, 'last seven days sums the right window');
+t.eq(sm.prev7, 500, 'the week before is its own window');
+t.eq(sm.delta, -120, 'delta is signed');
+t.eq(sm.changePct, -24, 'and reported as a percentage');
+t.eq(sm.best.exp, 999, 'best day found across all of history, not just the window');
+t.eq(sm.best.date, Cal.addDays(TD, -40), 'with its date');
+t.eq(sm.activeDays, 5, 'active days counts distinct dates, not entries');
+t.eq(sm.totalExp, 1879, 'lifetime total spans everything');
+
+t.eq(Trends.summary(logState([]), TD).changePct, null, 'no baseline reports null, not a fake 0%');
+t.eq(Trends.summary(logState([]), TD).best, null, 'and no best day');
+t.eq(Trends.summary(logState([[TD, 'physical', 90]]), TD).changePct, null,
+     'a first week has no percentage change to report');
+
+t.group('trends: daily and weekly');
+var dl = Trends.daily(tr, 3, TD);
+t.eq(dl.length, 3, 'daily returns the window length');
+t.eq(dl[2].date, TD, 'newest last');
+t.eq(dl[2].exp, 150, 'today sums its entries');
+t.eq(dl[1].exp, 200, 'yesterday too');
+t.eq(dl[0].exp, 0, 'an empty day is present and zero, so a gap reads as a gap');
+
+var wkly = Trends.weekly(tr, 3, TD);
+t.eq(wkly.length >= 2, true, 'weekly buckets the window');
+t.eq(wkly[0].weekKey, Cal.weekKey(TD), 'newest week first');
+t.eq(wkly[0].byCat.physical, 300, 'split by attribute');
+t.eq(wkly[0].byCat.academic, 50, 'across every attribute present');
+var weekSum = 0;
+for (var wi = 0; wi < wkly.length; wi++) weekSum += wkly[wi].total;
+t.eq(weekSum, 880, 'weeks total the window and exclude what falls outside it');
+
+t.group('trends: what has gone quiet');
+var idl = Trends.idle(tr, TD);
+t.eq(idl.length, tr.categories.length, 'every attribute is reported');
+t.eq(idl[0].days, 0, 'physical was logged today');
+t.eq(idl[2].days, 6, 'personal six days ago');
+t.eq(idl[3].days, null, 'never logged reports null, not a huge number');
+
+var cold = Trends.neglected(tr, 7, TD);
+t.eq(cold.map(function (x) { return x.id; }), ['mcpvp'], 'only the untouched one is flagged');
+t.eq(Trends.neglected(tr, 5, TD).map(function (x) { return x.id; }), ['personal', 'mcpvp'],
+     'the threshold is what decides');
+tr.categories[3].frozen = true;
+t.eq(Trends.neglected(tr, 7, TD).length, 0, 'a frozen attribute is silent on purpose, not neglected');
+tr.categories[3].frozen = false;
+
+t.group('trends: filtering the log');
+var fl = logState([
+  ['2026-08-14', 'physical', 100, 'Lifting'],
+  ['2026-08-13', 'academic', 50, 'Studying', 'calculus'],
+  ['2026-08-10', 'physical', 70, 'Cardio'],
+  ['2026-07-30', 'personal', 20, 'Reading']
+]);
+t.eq(Trends.filterLog(fl, {}).length, 4, 'no filter returns everything');
+t.eq(Trends.filterLog(fl, {}).map(function (x) { return x.forDate; }),
+     ['2026-08-14', '2026-08-13', '2026-08-10', '2026-07-30'], 'newest first');
+
+// Backdating appends to the end of the log but belongs earlier, so order has
+// to come from the date rather than from position in the array.
+var back = logState([['2026-08-10', 'physical', 10], ['2026-08-14', 'physical', 20]]);
+back.log.push({ id: 'late', ts: 99, forDate: '2026-08-01', categoryId: 'physical', subId: null,
+                activityId: 'x', activityName: 'Backdated', amount: 1, unit: 'min',
+                intensity: 'normal', note: '', exp: 5, gold: 1, backdated: true });
+t.eq(Trends.filterLog(back, {}).map(function (x) { return x.forDate; }),
+     ['2026-08-14', '2026-08-10', '2026-08-01'], 'a backdated entry sorts by when it happened, not when it was typed');
+t.eq(Trends.filterLog(fl, { categoryId: 'physical' }).length, 2, 'filter by attribute');
+t.eq(Trends.filterLog(fl, { text: 'cardio' }).length, 1, 'search is case-insensitive');
+t.eq(Trends.filterLog(fl, { text: 'calculus' }).length, 1, 'search covers the note');
+t.eq(Trends.filterLog(fl, { from: '2026-08-11' }).length, 2, 'from date');
+t.eq(Trends.filterLog(fl, { to: '2026-08-10' }).length, 2, 'to date');
+t.eq(Trends.filterLog(fl, { from: '2026-08-10', to: '2026-08-13' }).length, 2, 'both ends');
+t.eq(Trends.filterLog(fl, { categoryId: 'physical', from: '2026-08-11' }).length, 1, 'filters combine');
+t.eq(Trends.filterLog(fl, { text: 'nothing here' }).length, 0, 'no match is empty, not everything');
+t.eq(Trends.totals(Trends.filterLog(fl, { categoryId: 'physical' })), { count: 2, exp: 170, gold: 34, amount: 60 },
+     'totals cover the filtered set');
+
+t.group('store: comparing two saves');
+function saveWith(exp, entries, last) {
+  var s = Store.defaults();
+  s.stats.totalExp = exp;
+  s.log = [];
+  for (var i = 0; i < entries; i++) s.log.push({ id: 'e' + i, forDate: '2026-08-01', categoryId: 'physical', exp: 1, gold: 0, amount: 1 });
+  s.player.lastActiveDate = last || '2026-08-14';
+  return s;
+}
+var mine = saveWith(5000, 100, '2026-08-14');
+t.eq(Store.compareSaves(mine, saveWith(9000, 180, '2026-08-15')).verdict, 'newer', 'more EXP is newer');
+t.eq(Store.compareSaves(mine, saveWith(1200, 40, '2026-08-02')).verdict, 'older', 'less EXP is older');
+t.eq(Store.compareSaves(mine, saveWith(5000, 100, '2026-08-14')).verdict, 'same', 'identical is same');
+t.eq(Store.compareSaves(mine, saveWith(5000, 140, '2026-08-14')).verdict, 'newer', 'equal EXP breaks on log length');
+t.eq(Store.compareSaves(mine, saveWith(5000, 60, '2026-08-14')).verdict, 'older', 'a shorter log is older');
+var why = Store.compareSaves(mine, saveWith(1200, 40, '2026-08-02'));
+t.eq(why.reasons.length, 3, 'the warning names every difference');
+t.eq(/lifetime EXP drops/.test(why.reasons[0]), true, 'in concrete figures, not a vague warning');
+
+t.group('store: csv');
+var csvState = logState([['2026-08-14', 'physical', 100, 'Lifting', 'felt good']]);
+var csv = Store.toCsv(csvState, csvState.log);
+t.eq(csv.split('\n').length, 2, 'header plus a row');
+t.eq(csv.split('\n')[0].indexOf('date,attribute'), 0, 'header first');
+t.eq(csv.indexOf('Physical') !== -1, true, 'the attribute name, not its id');
+t.eq(csv.indexOf('felt good') !== -1, true, 'notes included');
+var quoted = logState([['2026-08-14', 'physical', 10, 'Lifting', 'said "go", then left']]);
+var qcsv = Store.toCsv(quoted, quoted.log);
+t.eq(qcsv.indexOf('"said ""go"", then left"') !== -1, true, 'quotes and commas escaped properly');
+
 t.group('history: undo by snapshot');
 History.clear();
 t.eq(History.canUndo(), false, 'nothing to undo on a fresh stack');

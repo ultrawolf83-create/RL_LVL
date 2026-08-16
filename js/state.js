@@ -336,6 +336,76 @@ var Store = (function () {
 
   function exportJSON(state) { return JSON.stringify(state, null, 2); }
 
+  // Which of two saves is further along. Running the app on a laptop and a
+  // phone gives you two characters, and the way that ends badly is pasting the
+  // stale one over the live one. This is what lets the import warn first.
+  //
+  // Lifetime EXP is the primary signal because it only ever goes up: penalties
+  // reduce your bar, never the gross total. Log length and last-active date
+  // break ties and catch the case where a save was edited rather than earned.
+  function compareSaves(current, incoming) {
+    function facts(s) {
+      return {
+        exp: (s && s.stats && s.stats.totalExp) || 0,
+        entries: (s && s.log && s.log.length) || 0,
+        last: (s && s.player && s.player.lastActiveDate) || ''
+      };
+    }
+    var a = facts(current), b = facts(incoming);
+    var reasons = [];
+    if (b.exp !== a.exp) {
+      reasons.push(b.exp > a.exp
+        ? 'lifetime EXP ' + a.exp + ' → ' + b.exp
+        : 'lifetime EXP drops ' + a.exp + ' → ' + b.exp);
+    }
+    if (b.entries !== a.entries) {
+      reasons.push(b.entries > a.entries
+        ? 'log ' + a.entries + ' → ' + b.entries + ' entries'
+        : 'log loses ' + (a.entries - b.entries) + ' entries');
+    }
+    if (b.last && a.last && b.last !== a.last) {
+      reasons.push('last active ' + a.last + ' → ' + b.last);
+    }
+
+    var verdict;
+    if (b.exp > a.exp || (b.exp === a.exp && b.entries > a.entries)) verdict = 'newer';
+    else if (b.exp < a.exp || b.entries < a.entries) verdict = 'older';
+    else verdict = 'same';
+
+    return { verdict: verdict, reasons: reasons, current: a, incoming: b };
+  }
+
+  function csvCell(value) {
+    var s = value === undefined || value === null ? '' : String(value);
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
+  function toCsv(state, entries) {
+    function catName(id) {
+      for (var i = 0; i < state.categories.length; i++) if (state.categories[i].id === id) return state.categories[i].name;
+      return id;
+    }
+    function subName(catId, subId) {
+      for (var i = 0; i < state.categories.length; i++) {
+        if (state.categories[i].id !== catId) continue;
+        var subs = state.categories[i].subs || [];
+        for (var j = 0; j < subs.length; j++) if (subs[j].id === subId) return subs[j].name;
+      }
+      return '';
+    }
+    var rows = ['date,attribute,section,activity,amount,unit,intensity,exp,gold,note,backdated,edited'];
+    for (var i = 0; i < entries.length; i++) {
+      var e = entries[i];
+      rows.push([
+        csvCell(e.forDate), csvCell(catName(e.categoryId)), csvCell(subName(e.categoryId, e.subId)),
+        csvCell(e.activityName), csvCell(e.amount), csvCell(e.unit), csvCell(e.intensity),
+        csvCell(e.exp), csvCell(e.gold), csvCell(e.note),
+        csvCell(e.backdated ? 'yes' : ''), csvCell(e.edited ? 'yes' : '')
+      ].join(','));
+    }
+    return rows.join('\n');
+  }
+
   function importJSON(text) {
     var parsed;
     try { parsed = migrate(JSON.parse(text)); }
@@ -354,6 +424,7 @@ var Store = (function () {
     KEY: KEY, VERSION: VERSION, available: available, BACKUP_KEYS: BACKUP_KEYS,
     listBackups: listBackups, rotateBackups: rotateBackups, restoreBackup: restoreBackup,
     defaults: defaults, validate: validate, migrate: migrate, load: load, save: save, saveRaw: saveRaw,
-    exportJSON: exportJSON, importJSON: importJSON, reset: reset
+    exportJSON: exportJSON, importJSON: importJSON, reset: reset,
+    compareSaves: compareSaves, toCsv: toCsv
   };
 })();
